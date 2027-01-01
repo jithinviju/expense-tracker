@@ -1,6 +1,6 @@
 // Keeps the app shell (page, icons) on the device so it opens instantly.
 // Data requests to Apps Script always go to the network and are never cached.
-const CACHE = 'expense-tracker-v28';
+const CACHE = 'expense-tracker-v29';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // API calls: network only
   // Network first, so a new version shows up straight away; fall back to the cache when offline.
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' }) // GitHub lets browsers reuse a page for 10 minutes; always ask for the latest
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));

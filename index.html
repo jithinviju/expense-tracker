@@ -1170,9 +1170,12 @@
 
     var debits = d.transactions.filter(function (t) { return t.type === 'Debit'; });
     var used = debits.map(function () { return false; });
+    // Payments you said are not this bill ("Undo paid" on a bill that was ticked by itself)
+    var notPaid = {};
+    (b.notPaid || []).forEach(function (r) { notPaid[norm(r.name) + '|' + r.tx] = true; });
     function take(name, exact) {
       var hit = [];
-      debits.forEach(function (t, i) { if (!used[i] && (exact ? norm(t.reason) === norm(name) : sameThing(t.reason, name))) { used[i] = true; hit.push(t); } });
+      debits.forEach(function (t, i) { if (!used[i] && !notPaid[norm(name) + '|' + t.t] && (exact ? norm(t.reason) === norm(name) : sameThing(t.reason, name))) { used[i] = true; hit.push(t); } });
       return hit;
     }
 
@@ -1342,9 +1345,9 @@
         if (x.budget > 0) meter = '<div class="res-meter"><i style="width:' + Math.min(100, r / x.budget * 100) + '%"></i></div>';
       }
       var chip = x.isPaid ? ['paid', '✓ Paid'] : x.skipped ? ['', 'Skipped'] : x.budget > 0 && (x.reserved || 0) >= x.budget ? ['part', 'Set aside'] : (x.reserved || 0) > 0 ? ['part', 'Part set aside'] : ['', 'Due'];
-      if (x.manual.length) btn = '<button class="pill" data-unpay="' + i + '">Undo paid</button>';
+      if (x.isPaid) btn = '<button class="pill" data-unpay="' + i + '">Undo paid</button>';
       else if (x.skipped) btn = '<button class="pill" data-unskip="' + i + '">Undo skip</button>';
-      else if (!x.isPaid) btn = (c.isCurrent ? '<button class="pill" data-res="' + i + '">Set aside…</button><button class="pill primary" data-pay="' + i + '">Mark paid</button>' : '') + '<button class="pill" data-skip="' + i + '">Skip month</button>';
+      else btn = (c.isCurrent ? '<button class="pill" data-res="' + i + '">Set aside…</button>' : '') + '<button class="pill primary" data-pay="' + i + '">Mark paid</button>' + '<button class="pill" data-skip="' + i + '">Skip month</button>';
       return '<div class="bill"><div class="bill-name">' + esc(x.name) + '</div>' +
         '<div class="bill-right"><span class="status-chip ' + chip[0] + '">' + chip[1] + '</span><button class="pill" data-bill="' + i + '" aria-label="Edit ' + esc(x.name) + '">Edit</button></div>' +
         '<div class="bill-sub">' + sub + '</div>' + meter + (btn ? '<div class="bill-actions">' + btn + '</div>' : '') + '</div>';
@@ -1487,7 +1490,7 @@
     var old = (state.data && state.data.budget) || emptyBudget();
     var mode = document.querySelector('input[name=eMode]:checked').value;
     var b = { startMode: mode, startAmount: Number($('eFixed').value) || 0, startAdjust: Number($('eAdjust').value) || 0, goals: [],
-      setAside: old.setAside, paid: old.paid, skipped: old.skipped, reserved: old.reserved, changed: old.changed };
+      setAside: old.setAside, paid: old.paid, skipped: old.skipped, reserved: old.reserved, changed: old.changed, notPaid: old.notPaid };
     var problem = '';
     var renamed = {};
     var seen = {};
@@ -1583,7 +1586,7 @@
     var i = old ? state.data.budget.setAside.indexOf(old) : b.setAside.length;
     b.setAside.splice(i, 1);
     if (next) b.setAside.splice(i, 0, next);
-    if (old) ['paid', 'reserved', 'skipped', 'changed'].forEach(function (k) {
+    if (old) ['paid', 'reserved', 'skipped', 'changed', 'notPaid'].forEach(function (k) {
       b[k] = (b[k] || []).filter(function (r) { return next || norm(r.name) !== norm(old.name); });
       b[k].forEach(function (r) { if (norm(r.name) === norm(old.name)) r.name = next.name; });
     });
@@ -1631,7 +1634,7 @@
         paidUI();
       });
     });
-    $('paidDate').value = $('paidDate').max = state.data.today;
+    $('paidDate').value = $('paidDate').max = payDay();
     $('paidDate').min = state.data.month + '-01';
     paidUI();
     if (exact) $('paidAmount').value = exact.amount;
@@ -1639,6 +1642,8 @@
     $('paidSave').disabled = false;
     $('paidDlg').showModal();
   }
+  // Today, or the last day of an earlier month you're looking at
+  function payDay() { return state.budgetCalc.isCurrent ? state.data.today : state.data.month + '-' + pad2(state.data.daysInMonth); }
   function paidUI() {
     var v = (document.querySelector('input[name=paidTx]:checked') || {}).value;
     $('paidDateWrap').classList.toggle('hidden', v !== 'new');
@@ -1655,7 +1660,7 @@
     var t = picked ? state.budgetCalc.spentTx.filter(function (x) { return String(x.t) === picked; })[0] : null;
     var b = JSON.parse(JSON.stringify(state.data.budget || emptyBudget()));
     b.paid = b.paid || [];
-    b.paid.push({ name: state.paidBill.name, amount: t ? t.amount : amt, date: t ? t.day : state.data.today, tx: t ? String(t.t) : '' });
+    b.paid.push({ name: state.paidBill.name, amount: t ? t.amount : amt, date: t ? t.day : payDay(), tx: t ? String(t.t) : '' });
     $('paidSave').disabled = true;
     saveBudgetToServer(b).then(function () {
       $('paidDlg').close();
@@ -1677,10 +1682,12 @@
     }).catch(function (e) { $('paidSave').disabled = false; $('paidErr').textContent = e.message; });
   }
   function unmarkPaid(bill, btn) {
+    if (bill.auto.length && !confirm('Mark "' + bill.name + '" as unpaid?\n\nIts payment of ' + money(sum(bill.auto)) + ' stays in your transactions and counts as ordinary spending, and the bill is no longer paid.\n\nTo link them again, tap "Mark paid" and pick that payment.')) return;
     var b = JSON.parse(JSON.stringify(state.data.budget || emptyBudget()));
     b.paid = (b.paid || []).filter(function (p) { return !(norm(p.name) === norm(bill.name) && p.date.slice(0, 7) === state.data.month); });
+    b.notPaid = (b.notPaid || []).concat(bill.auto.map(function (t) { return { name: bill.name, date: t.day, tx: String(t.t) }; }));
     btn.disabled = true;
-    btn.textContent = '…';
+    btn.textContent = 'Saving…';
     saveBudgetToServer(b).then(function () { load(state.key, state.month); })
       .catch(function (e) { btn.disabled = false; btn.textContent = 'Undo paid'; alert(e.message); });
   }
@@ -1696,7 +1703,7 @@
       b.reserved = (b.reserved || []).filter(function (x) { return !(norm(x.name) === norm(bill.name) && x.date.slice(0, 7) === month); });
     }
     btn.disabled = true;
-    btn.textContent = '…';
+    btn.textContent = 'Saving…';
     saveBudgetToServer(b).then(function () { load(state.key, state.month); })
       .catch(function (e) { btn.disabled = false; btn.textContent = skip ? 'Skip month' : 'Undo skip'; alert(e.message); });
   }

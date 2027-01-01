@@ -517,6 +517,7 @@ function setReason(key, row, t, amount, reason) {
  *   Reserved      | Claude          | 1500  |       |            | 2026-12-29 |   (money actually put aside this month)
  *   Skipped       | Netflix         |       |       |            | 2027-01-01 |   (not needed that month)
  *   Changed       | Internet        | 1500  |       |            | 2027-01-01 |   (a different amount for that month only)
+ *   Not paid      | Claude          |       |       |            | 2027-01-01 | <transaction id>   (this payment is not the bill, whatever its reason says)
  * Dates are stored as plain text (yyyy-MM-dd) so they never shift between time zones.
  */
 const BUDGET_SHEET = 'Budget';
@@ -529,7 +530,7 @@ function repeatMonths_(v) {
 }
 
 function readBudget_() {
-  const budget = { startAmount: 0, startMode: 'income', startAdjust: 0, setAside: [], goals: [], contributions: [], paid: [], reserved: [], skipped: [], changed: [] };
+  const budget = { startAmount: 0, startMode: 'income', startAdjust: 0, setAside: [], goals: [], contributions: [], paid: [], reserved: [], skipped: [], changed: [], notPaid: [] };
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BUDGET_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return budget;
   const num = function (v) { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
@@ -573,6 +574,9 @@ function readBudget_() {
     } else if (type === 'Changed') {
       const d = day(r[5]);
       if (d) budget.changed.push({ name: name, amount: num(r[2]), date: d });
+    } else if (type === 'Not paid') {
+      const d = day(r[5]);
+      if (d) budget.notPaid.push({ name: name, date: d, tx: String(r[6] || '').trim() });
     }
   });
   return budget;
@@ -623,6 +627,11 @@ function saveBudget(key, b) {
   list(b.changed, 3000).forEach(function (p) {
     const n = name(p && p.name);
     if (billNames[n.toLowerCase()] && day(p.date)) rows.push(['Changed', safeText_(n), num(p.amount), '', '', day(p.date), '']);
+  });
+  list(b.notPaid, 3000).forEach(function (p) {
+    const n = name(p && p.name);
+    const tx = String(p && p.tx || '');
+    if (billNames[n.toLowerCase()] && day(p.date) && /^\d{6,15}$/.test(tx)) rows.push(['Not paid', safeText_(n), '', '', '', day(p.date), tx]);
   });
   list(b.contributions, 3000).forEach(function (c) {
     const n = name(c && c.goal);

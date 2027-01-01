@@ -42,7 +42,7 @@ Bank SMS on an Android phone are sent by **MacroDroid** to a **Google Apps Scrip
 
 ## Current state (1 January 2027)
 
-- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v28`). Nothing is waiting to be deployed. All tests pass.
+- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v29`). Nothing is waiting to be deployed. All tests pass.
 - **Real data starts in January 2027.**
 - **Not yet confirmed on the real tracker:** `PRIVATE_REASONS` hiding (no payment has used a private word yet), **Restore**, and what the family key receives (needs that key; don't ask for it). All three pass tests on a fake sheet.
 
@@ -68,7 +68,7 @@ Keep this section to the present: replace it at each push, don't add a history.
 
 - **Transactions:** Date, Type (Debit/Credit), Amount, Merchant / Note, Reason, Raw SMS, Family label (column G). Split rows leave Raw SMS blank. Rows added in the app have "Added manually in the dashboard" there.
 - **Monthly Summary:** formulas for income, expenses, net and totals by reason. Built by running `setup()` once.
-- **Budget:** one row per item (Setting, Set aside, Goal, Contribution, Paid, Reserved, Skipped, Changed). On a Set aside (bill) row, Date is the first due date and Note is how often it repeats; with no date it is due every month. Edit it from the app, not by hand.
+- **Budget:** one row per item (Setting, Set aside, Goal, Contribution, Paid, Reserved, Skipped, Changed, Not paid). On a Set aside (bill) row, Date is the first due date and Note is how often it repeats; with no date it is due every month. Edit it from the app, not by hand.
 - **Deleted:** the same columns plus "Deleted at". Created on the first delete. Leave it alone.
 
 ## Phone flow
@@ -139,7 +139,7 @@ How the dashboard should look and feel. **The owner likes the current design, so
   - Left to spend, per day, and per week (hidden when fewer than 7 days remain).
   - Bars for today and this week, with the percentage used: green below 35%, yellow from 35%, orange from 85%, red from 100%.
   - The week runs **Sunday to Saturday**, cut off at month edges, with a note giving the days left and explaining short weeks.
-  - Bills: **+ Add bill** and **Edit** (amount, repeat from monthly to yearly or once, due date, **Change future bills too**, **Remove bill**), Paid / Due / Not due, **Mark paid** (add a new transaction, pick an existing one, or Other for no transaction), **Undo**, **Set aside…**, **Skip month**. A bill is ticked automatically when a payment's reason matches its name.
+  - Bills: **+ Add bill** and **Edit** (amount, repeat from monthly to yearly or once, due date, **Change future bills too**, **Remove bill**), Paid / Due / Not due, **Mark paid** (add a new transaction, pick an existing one, or Other for no transaction), **Undo paid** (works on every paid bill; an automatic match then counts as spending), **Set aside…**, **Skip month**. A bill is ticked automatically when a payment's reason matches its name.
   - A money-flow table, and savings goals with deadlines and **Add money**.
 - **Family view:** the same link, signed in with the family key. **Preview family view** shows what the family sees.
   - Reasons containing a word from `PRIVATE_REASONS` show as "Personal". A label picked by hand wins.
