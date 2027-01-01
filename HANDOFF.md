@@ -42,11 +42,27 @@ Bank SMS on an Android phone are sent by **MacroDroid** to a **Google Apps Scrip
 
 ## Current state (1 January 2027)
 
-- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v25`). Nothing is waiting to be deployed. All tests pass.
+- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v26`). Nothing is waiting to be deployed. All tests pass.
 - **Real data starts in January 2027.**
 - **Not yet confirmed on the real tracker:** `PRIVATE_REASONS` hiding (no payment has used a private word yet), **Restore**, and what the family key receives (needs that key; don't ask for it). All three pass tests on a fake sheet.
 
 Keep this section to the present: replace it at each push, don't add a history.
+
+## How it is built
+
+| Part | Built with | Where it runs |
+|---|---|---|
+| Phone | One MacroDroid macro (trigger, web request, pop-up, web request) | The owner's Android phone |
+| Backend | Google Apps Script, one file: `apps-script/Code.gs` | Google, free, as a web app run as the owner and open to "Anyone" (the key protects it) |
+| Data | Google Sheets | The owner's Google Drive |
+| Dashboard | Plain HTML, CSS and JavaScript in one file: `index.html` | GitHub Pages, free |
+| Installable app | `manifest.webmanifest` and `sw.js` | The phone's browser |
+
+- **No build step:** no frameworks, packages, bundler or Jekyll theme. What is in the repository is what runs. Charts are hand-written SVG.
+- **Publishing:** Pages deploys from the `main` branch, root folder, on every push. The backend is pasted and deployed by hand.
+- **Requests:** everything is a POST with JSON sent as `text/plain`, which avoids a browser check that Apps Script can't answer. Dashboard actions: `dashboard`, `saveBudget`, `setFamilyLabel`, `addTransaction`, `setReason`, `deleteTransaction`, `restoreTransaction`. The phone sends `key`, `step`, `sms` and `reason`.
+- **Inside `index.html`:** styles first, then the page and its pop-ups, then the script. `load()` fetches, `render()` draws the Overview, `computeBudget()` does all budget maths, `renderBudget()` draws the Budget tab, and `flowTree()` with `drawSankey()` make the money-flow chart.
+- **Offline:** `sw.js` keeps the page and icons, trying the network first. Transaction data is never stored on the device; only the key is, if "Remember" is ticked.
 
 ## Sheet tabs
 
@@ -81,6 +97,36 @@ MacroDroid notes: on the owner's version, magic text is `{sms_message}` and `{lv
 - Delete asks for confirmation, then keeps the row for 24 hours. Expired rows are cleared when the app is opened or an SMS arrives, which avoids the extra permission a timer needs.
 - The sheet locale is United Kingdom (the India locale showed Hindi month names), the timezone is IST, and the script uses `@OnlyCurrentDoc`.
 - Stay with Apps Script and plain JavaScript. Another language would add upkeep without making it faster.
+
+## Design principles
+
+How the dashboard should look and feel. **The owner likes the current design, so keep it:** new features should look as if they were always there. Don't restyle or redesign unless asked.
+
+- **Logo:** a line graph going up, the owner's choice. A blue line with an orange end point on near-black, above a thin white base line. The source is `icons/icon.svg`; the two PNGs are made from it. Keep the drawing inside the middle 80%, because phones crop it to a circle.
+
+- **Answer first.** The biggest number on a screen is the one the owner needs ("what can I spend?"). The sum behind it goes in small grey text below, such as "₹X minus ₹Y bills and ₹Z goals".
+- **Never make money look free when it isn't.** Take off bills and goals before showing what's left, and use the same figure on both tabs.
+- **Phone first.** One column, at most 720px wide, checked at about 390px. Nothing overflows the page; a wide chart scrolls inside its own card.
+- **Calm cards.** White or near-black rounded cards on a soft background, system font, plenty of space, thin lines. No decoration, themes, libraries or web fonts.
+- **Light and dark** both follow the phone's setting. Use the colour variables at the top of `index.html`, never fixed colours in new code.
+- **A colour always means the same thing:**
+
+  | Colour | Variable | Meaning |
+  |---|---|---|
+  | Blue | `--income` | Income |
+  | Orange | `--expense` | Everyday spending |
+  | Teal | `--setaside` | Bills |
+  | Purple | `--goal` | Goals, savings, family labels |
+  | Green → yellow → orange → red | `--good`, `--warn`, `--expense`, `--bad` | How much of a limit is used |
+
+- **Never colour alone.** Every bar, band and status also has a number or words.
+- **Plain words.** "Left after bills and goals", "Needs reason", "3 days left this week". Short sentences, no finance or technical terms.
+- **Rupees the Indian way** (₹1,00,000). Show paise only when there are any.
+- **Explain odd numbers on the spot,** such as a note for a short week.
+- **Few taps, easy to undo.** Tap a row to act on it. Confirm before deleting, and offer a way back.
+- **Hide what isn't useful:** empty cards, buttons that don't apply, and the weekly amount in the last days of a month.
+- **Private by default.** The page holds no data. The server sends each key only what that person may see; hiding something on the page alone is not enough.
+- **Accessible.** Real buttons and labels, readable contrast, and a text list alongside each chart.
 
 ## Dashboard features
 
