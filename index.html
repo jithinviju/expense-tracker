@@ -529,6 +529,7 @@
       <label class="field">Amount each time (₹)
         <input type="number" id="billAmount" inputmode="decimal" min="0.01" step="0.01" required>
       </label>
+      <div class="sum-line hidden" id="billPaid" style="margin-top:-6px"></div>
       <label class="field">Repeats
         <select id="billEvery">
           <option value="1">Every month</option>
@@ -564,9 +565,12 @@
       <label class="field">Amount paid
         <input type="number" id="paidAmount" inputmode="decimal" min="0" step="0.01" required>
       </label>
-      <h3>Which payment was it?</h3>
+      <h3>How was it paid?</h3>
       <div class="pick" id="paidPick"></div>
-      <div class="sum-line">If you pick a transaction, it counts as this bill and not as spending. Otherwise the amount is simply taken out of your budget.</div>
+      <label class="field hidden" id="paidDateWrap" style="margin-top:10px">Paid on
+        <input type="date" id="paidDate">
+      </label>
+      <div class="sum-line" id="paidHint"></div>
     </div>
     <div class="err" id="paidErr" role="alert"></div>
     <div class="dlg-foot">
@@ -1352,7 +1356,7 @@
     }).join('');
     $('billsList').querySelectorAll('[data-bill],[data-later]').forEach(function (bt) {
       bt.addEventListener('click', function () { var x = c.setAside[+bt.getAttribute('data-bill')];
-        if (bt.hasAttribute('data-bill')) openBill(x.bill, x.budget); else openBill(c.later[+bt.getAttribute('data-later')]); });
+        if (bt.hasAttribute('data-bill')) openBill(x.bill, x.budget, x.isPaid ? x.paid : null); else openBill(c.later[+bt.getAttribute('data-later')]); });
     });
     $('billsList').querySelectorAll('[data-pay]').forEach(function (bt) {
       bt.addEventListener('click', function () { openPaid(c.setAside[+bt.getAttribute('data-pay')]); });
@@ -1520,12 +1524,14 @@
 
   // ---------- add, change or remove a bill ----------
   // thisMonth: the bill's amount in the month on screen, when it is due then
-  function openBill(s, thisMonth) {
+  function openBill(s, thisMonth, paid) {
     state.bill = s || null;
     state.billMonth = thisMonth;
     $('billTitle').textContent = s ? 'Edit ' + s.name : 'Add a bill';
     $('billName').value = s ? s.name : '';
     $('billAmount').value = s ? s.amount || '' : '';
+    $('billPaid').classList.toggle('hidden', paid == null);
+    if (paid != null) $('billPaid').textContent = 'You paid ' + money(paid) + ' in ' + monthName(state.data.month) + '. The amount above is what you plan for.';
     $('billEvery').value = s && s.start ? s.every : 1;
     $('billStart').value = s ? s.start || '' : state.data.today;
     $('billRemove').classList.toggle('hidden', !s);
@@ -1611,28 +1617,41 @@
       return Math.abs(a.amount - bill.budget) - Math.abs(b.amount - bill.budget);
     }).slice(0, 6);
     var exact = cands.filter(function (t) { return Math.abs(t.amount - bill.budget) < 0.005; })[0];
-    var html = '<label><input type="radio" name="paidTx" value=""' + (exact ? '' : ' checked') + '><span>Not in my transactions<small>Cash, a card without SMS, paid by someone else…</small></span><b></b></label>';
+    var html = '<label><input type="radio" name="paidTx" value="new" required><span>Add a new transaction<small>Puts it in your list as "' + esc(bill.name) + '"</small></span><b></b></label>';
     html += cands.map(function (t) {
       return '<label><input type="radio" name="paidTx" value="' + t.t + '"' + (t === exact ? ' checked' : '') + '><span>' + esc(t.reason) +
         '<small>' + esc([t.merchant, t.date].filter(Boolean).join(' · ')) + '</small></span><b>' + money(t.amount) + '</b></label>';
     }).join('');
+    html += '<label><input type="radio" name="paidTx" value=""><span>Other<small>Just mark it paid, without a transaction</small></span><b></b></label>';
     $('paidPick').innerHTML = html;
     $('paidPick').querySelectorAll('input').forEach(function (r) {
       r.addEventListener('change', function () {
         var t = cands.filter(function (x) { return String(x.t) === r.value; })[0];
         if (t) $('paidAmount').value = t.amount;
+        paidUI();
       });
     });
+    $('paidDate').value = $('paidDate').max = state.data.today;
+    $('paidDate').min = state.data.month + '-01';
+    paidUI();
     if (exact) $('paidAmount').value = exact.amount;
     $('paidErr').textContent = '';
     $('paidSave').disabled = false;
     $('paidDlg').showModal();
+  }
+  function paidUI() {
+    var v = (document.querySelector('input[name=paidTx]:checked') || {}).value;
+    $('paidDateWrap').classList.toggle('hidden', v !== 'new');
+    $('paidDate').disabled = v !== 'new';
+    $('paidHint').textContent = v === undefined ? '' : v === 'new' ? 'If your bank also sends an SMS for this payment, it gets added by itself. Pick "Add" only when there is no SMS.'
+      : v ? 'This transaction counts as the bill, not as spending.' : 'The amount is taken out of your budget, and nothing is added to your transactions.';
   }
   $('paidCancel').addEventListener('click', function () { $('paidDlg').close(); });
   $('paidForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var amt = Math.round((Number($('paidAmount').value) || 0) * 100) / 100;
     var picked = (document.querySelector('input[name=paidTx]:checked') || {}).value || '';
+    if (picked === 'new') { addPaid(amt); return; }
     var t = picked ? state.budgetCalc.spentTx.filter(function (x) { return String(x.t) === picked; })[0] : null;
     var b = JSON.parse(JSON.stringify(state.data.budget || emptyBudget()));
     b.paid = b.paid || [];
@@ -1643,6 +1662,20 @@
       load(state.key, state.month);
     }).catch(function (e) { $('paidSave').disabled = false; $('paidErr').textContent = e.message; });
   });
+  // A transaction with the bill's name as its reason ticks the bill by itself.
+  function addPaid(amt) {
+    if (!(amt > 0)) { $('paidErr').textContent = 'Enter an amount above zero.'; return; }
+    var now = new Date();
+    // commas and a number at the end would be read as a split ("Snacks 120"), so they are softened
+    var reason = state.paidBill.name.replace(/,/g, ' ').replace(/\d$/, '$&.');
+    $('paidSave').disabled = true;
+    $('paidErr').textContent = '';
+    api({ action: 'addTransaction', key: state.key, tx: { type: 'Debit', amount: amt, reason: reason, merchant: '', date: $('paidDate').value, time: pad2(now.getHours()) + ':' + pad2(now.getMinutes()) } }).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || 'Could not add');
+      $('paidDlg').close();
+      load(state.key, state.month);
+    }).catch(function (e) { $('paidSave').disabled = false; $('paidErr').textContent = e.message; });
+  }
   function unmarkPaid(bill, btn) {
     var b = JSON.parse(JSON.stringify(state.data.budget || emptyBudget()));
     b.paid = (b.paid || []).filter(function (p) { return !(norm(p.name) === norm(bill.name) && p.date.slice(0, 7) === state.data.month); });
