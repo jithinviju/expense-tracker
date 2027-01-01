@@ -509,19 +509,27 @@ function setReason(key, row, t, amount, reason) {
  * edit it in the sheet:
  *   Setting       | Starting amount | 10000 |       |            |            | income / fixed
  *   Setting       | Income adjustment | 500 |      |            |            |
- *   Set aside     | Claude          | 2399  |       |            |            |
+ *   Set aside     | Claude          | 2399  |       |            |            | every month
+ *   Set aside     | Domain name     | 900   |       |            | 2027-03-05 | every 12 months   (Date = first due date)
  *   Goal          | New phone       | 30000 | 5000  | 2027-06-30 |            |
  *   Contribution  | New phone       | 2000  |       |            | 2026-12-29 |
  *   Paid          | Netflix         | 200   |       |            | 2026-12-05 | <transaction id, optional>
  *   Reserved      | Claude          | 1500  |       |            | 2026-12-29 |   (money actually put aside this month)
  *   Skipped       | Netflix         |       |       |            | 2027-01-01 |   (not needed that month)
+ *   Changed       | Internet        | 1500  |       |            | 2027-01-01 |   (a different amount for that month only)
  * Dates are stored as plain text (yyyy-MM-dd) so they never shift between time zones.
  */
 const BUDGET_SHEET = 'Budget';
 const BUDGET_HEADERS = ['Type', 'Name', 'Amount', 'Saved so far', 'Deadline', 'Date', 'Note'];
 
+/** How often a bill repeats, in months (0 = just once). Reads the sheet's text or the dashboard's number. */
+function repeatMonths_(v) {
+  const n = /once/i.test(v) ? 0 : parseInt(String(v).replace(/\D/g, ''), 10);
+  return [0, 1, 2, 3, 6, 12].indexOf(n) >= 0 ? n : 1;
+}
+
 function readBudget_() {
-  const budget = { startAmount: 0, startMode: 'income', startAdjust: 0, setAside: [], goals: [], contributions: [], paid: [], reserved: [], skipped: [] };
+  const budget = { startAmount: 0, startMode: 'income', startAdjust: 0, setAside: [], goals: [], contributions: [], paid: [], reserved: [], skipped: [], changed: [] };
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BUDGET_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return budget;
   const num = function (v) { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
@@ -543,7 +551,8 @@ function readBudget_() {
       const adj = Number(r[2]);
       budget.startAdjust = isFinite(adj) ? Math.round(adj * 100) / 100 : 0;
     } else if (type === 'Set aside') {
-      budget.setAside.push({ name: name, amount: num(r[2]) });
+      const start = day(r[5]);
+      budget.setAside.push({ name: name, amount: num(r[2]), start: start, every: start ? repeatMonths_(r[6]) : 1 });
     } else if (type === 'Goal') {
       budget.goals.push({ name: name, target: num(r[2]), saved: num(r[3]), deadline: day(r[4]) });
     } else if (type === 'Contribution') {
@@ -561,6 +570,9 @@ function readBudget_() {
       // A bill you don't need that month (e.g. a paused subscription).
       const d = day(r[5]);
       if (d) budget.skipped.push({ name: name, date: d });
+    } else if (type === 'Changed') {
+      const d = day(r[5]);
+      if (d) budget.changed.push({ name: name, amount: num(r[2]), date: d });
     }
   });
   return budget;
@@ -582,7 +594,9 @@ function saveBudget(key, b) {
     ['Setting', 'Income adjustment', isFinite(adjust) ? Math.round(adjust * 100) / 100 : 0, '', '', '', 'added to income received'],
   ];
   list(b.setAside, 60).forEach(function (s) {
-    if (name(s && s.name)) rows.push(['Set aside', safeText_(name(s.name)), num(s.amount), '', '', '', '']);
+    if (!name(s && s.name)) return;
+    const start = day(s.start), every = start ? repeatMonths_(s.every) : 1;
+    rows.push(['Set aside', safeText_(name(s.name)), num(s.amount), '', '', start, every === 0 ? 'once' : every === 1 ? 'every month' : 'every ' + every + ' months']);
   });
   const goalNames = {};
   list(b.goals, 30).forEach(function (g) {
@@ -605,6 +619,10 @@ function saveBudget(key, b) {
   list(b.skipped, 3000).forEach(function (p) {
     const n = name(p && p.name);
     if (billNames[n.toLowerCase()] && day(p.date)) rows.push(['Skipped', safeText_(n), '', '', '', day(p.date), '']);
+  });
+  list(b.changed, 3000).forEach(function (p) {
+    const n = name(p && p.name);
+    if (billNames[n.toLowerCase()] && day(p.date)) rows.push(['Changed', safeText_(n), num(p.amount), '', '', day(p.date), '']);
   });
   list(b.contributions, 3000).forEach(function (c) {
     const n = name(c && c.goal);

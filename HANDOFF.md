@@ -42,7 +42,7 @@ Bank SMS on an Android phone are sent by **MacroDroid** to a **Google Apps Scrip
 
 ## Current state (1 January 2027)
 
-- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v26`). Nothing is waiting to be deployed. All tests pass.
+- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v27`). Nothing is waiting to be deployed. All tests pass.
 - **Real data starts in January 2027.**
 - **Not yet confirmed on the real tracker:** `PRIVATE_REASONS` hiding (no payment has used a private word yet), **Restore**, and what the family key receives (needs that key; don't ask for it). All three pass tests on a fake sheet.
 
@@ -68,7 +68,7 @@ Keep this section to the present: replace it at each push, don't add a history.
 
 - **Transactions:** Date, Type (Debit/Credit), Amount, Merchant / Note, Reason, Raw SMS, Family label (column G). Split rows leave Raw SMS blank. Rows added in the app have "Added manually in the dashboard" there.
 - **Monthly Summary:** formulas for income, expenses, net and totals by reason. Built by running `setup()` once.
-- **Budget:** one row per item (Setting, Set aside, Goal, Contribution, Paid, Reserved, Skipped). Edit it from the app, not by hand.
+- **Budget:** one row per item (Setting, Set aside, Goal, Contribution, Paid, Reserved, Skipped, Changed). On a Set aside (bill) row, Date is the first due date and Note is how often it repeats; with no date it is due every month. Edit it from the app, not by hand.
 - **Deleted:** the same columns plus "Deleted at". Created on the first delete. Leave it alone.
 
 ## Phone flow
@@ -91,6 +91,8 @@ MacroDroid notes: on the owner's version, magic text is `{sms_message}` and `{lv
 - Advance notices are ignored, including ones that add "Ignore if already paid"; the later "debited" SMS is the one that counts.
 - Bill and goal names are matched to reasons ignoring case and punctuation. Duplicate names give a warning.
 - Each month starts fresh: unpaid bills never carry over, and a bill can be skipped for one month.
+- A bill that isn't monthly counts in full in the month it's due, and isn't spread over the months before.
+- Changing a bill's amount applies to this month and later ones by default, and earlier months keep theirs. It can also be for one month only.
 - The budget starts from **income received this month** with an optional ± adjustment, or a fixed amount.
 - **Balances take off bills and goals up front**, at the planned amount, even if the money hasn't been moved yet. This is the owner's choice; don't switch to counting only money actually set aside.
 - **The family view shows only amount, reason and day.** Never the merchant, time, totals or charts. This is done on the server, so nothing else reaches the family's device.
@@ -137,7 +139,7 @@ How the dashboard should look and feel. **The owner likes the current design, so
   - Left to spend, per day, and per week (hidden when fewer than 7 days remain).
   - Bars for today and this week, with the percentage used: green below 35%, yellow from 35%, orange from 85%, red from 100%.
   - The week runs **Sunday to Saturday**, cut off at month edges, with a note giving the days left and explaining short weeks.
-  - Bills: Paid / Due, **Mark paid**, **Undo**, **Set aside…**, **Skip month**. A bill is ticked automatically when a payment's reason matches its name.
+  - Bills: **+ Add bill** and **Edit** (amount, repeat from monthly to yearly or once, due date, **Change future bills too**, **Remove bill**), Paid / Due / Not due, **Mark paid**, **Undo**, **Set aside…**, **Skip month**. A bill is ticked automatically when a payment's reason matches its name.
   - A money-flow table, and savings goals with deadlines and **Add money**.
 - **Family view:** the same link, signed in with the family key. **Preview family view** shows what the family sees.
   - Reasons containing a word from `PRIVATE_REASONS` show as "Personal". A label picked by hand wins.
@@ -161,7 +163,7 @@ How the dashboard should look and feel. **The owner likes the current design, so
 6. **Ask the owner, then push.** Pages usually updates in a minute or two. If a build stays queued, leave it: pushing again or cancelling restarts the wait.
 7. For backend changes, the owner pastes the code, saves, then **Deploy → Manage deployments → Edit (pencil) → New version → Deploy**. "New deployment" would change the URL and break the phone and the dashboard.
 
-Keep the dashboard working with the previous backend too, because the site updates before the owner deploys.
+Keep the dashboard working with the previous backend too, because the site updates before the owner deploys. If it can't be (new fields the old backend would drop when saving), have the owner deploy the backend first, check it is live, then push.
 
 ## Testing
 

@@ -223,11 +223,11 @@
   .dlg-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 12px 18px 16px; border-top: 1px solid var(--grid); }
   .dlg h3 { font-size: 13px; font-weight: 650; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; margin: 16px 0 8px; }
   .field { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
-  .dlg input[type=text], .dlg input[type=number], .dlg input[type=date], .dlg input[type=time] { width: 100%; font: inherit; font-size: 15px; color: var(--ink); background: var(--page); border: 1px solid var(--axis); border-radius: 10px; padding: 9px 10px; outline: none; min-width: 0; }
+  .dlg input[type=text], .dlg input[type=number], .dlg input[type=date], .dlg input[type=time], .dlg select { width: 100%; font: inherit; font-size: 15px; color: var(--ink); background: var(--page); border: 1px solid var(--axis); border-radius: 10px; padding: 9px 10px; outline: none; min-width: 0; }
+  .dlg input:disabled, .dlg select:disabled { opacity: .5; }
   .dlg input:focus { border-color: var(--income); }
   .radio-row { display: flex; gap: 14px; margin-top: 8px; font-size: 14px; color: var(--ink); flex-wrap: wrap; }
   .radio-row label { display: inline-flex; gap: 6px; align-items: center; }
-  .edit-row { display: grid; grid-template-columns: 1fr 110px 36px; gap: 6px; margin-bottom: 6px; align-items: center; }
   .edit-goal { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; border: 1px solid var(--grid); border-radius: 12px; margin-bottom: 8px; position: relative; }
   .edit-goal .wide { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 36px; gap: 6px; }
   .x { all: unset; cursor: pointer; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--ink-2); font-size: 20px; }
@@ -243,8 +243,8 @@
   .bill-sub { font-size: 12.5px; color: var(--ink-2); grid-column: 1; }
   .bill-right { grid-row: 1; grid-column: 2; display: flex; align-items: center; gap: 8px; }
   .bill-sub { grid-column: 1 / -1; }
-  .bill-actions { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 4px; }
-  .bill-actions .pill { padding: 6px 12px; font-size: 12.5px; }
+  .bill-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .bill-actions .pill, .bill-right .pill { padding: 6px 12px; font-size: 12.5px; }
   .res-meter { grid-column: 1 / -1; height: 5px; border-radius: 999px; background: var(--chip); overflow: hidden; margin-top: 2px; }
   .res-meter > i { display: block; height: 100%; background: var(--setaside); border-radius: 999px; }
   .status-chip.part { color: var(--ink); }
@@ -407,7 +407,7 @@
     <div id="viewBudget" class="hidden">
       <div id="budgetEmpty" class="card hidden">
         <h2>Set up your budget</h2>
-        <div class="sub">Add your starting amount, the money you set aside every month (subscriptions, bills) and any savings goals. The dashboard then shows how much is left and what you can spend per day.</div>
+        <div class="sub">Choose your starting amount and any savings goals, then add your bills. The dashboard then shows how much is left and what you can spend per day.</div>
         <button class="pill primary" data-edit>Set up budget</button>
       </div>
 
@@ -431,7 +431,7 @@
         <section class="card">
           <div class="card-head">
             <div><h2>Bills this month</h2><div class="sub" id="billsSub"></div></div>
-            <button class="pill" data-edit>Edit</button>
+            <button class="pill" id="addBill">+ Add bill</button>
           </div>
           <div class="res-total" id="resTotal"></div>
           <div id="billsList"></div>
@@ -451,7 +451,7 @@
             <thead><tr><th></th><th>Item</th><th class="n">Amount</th><th class="n">Balance</th></tr></thead>
             <tbody id="flowBody"></tbody>
           </table>
-          <div class="note">A bill counts as paid when a payment's reason matches its name (e.g. "Claude"), or when you tap <b>Mark paid</b>. Bills are budgeted at their planned amount whether or not you've set the money aside yet. Each month starts fresh: an unpaid bill does not carry over, and a skipped bill is left out for that month only. Paid bills use the actual amount and are not counted as spending.</div>
+          <div class="note">A bill counts as paid when a payment's reason matches its name (e.g. "Claude"), or when you tap <b>Mark paid</b>. Bills are budgeted at their planned amount whether or not you've set the money aside yet. Each month starts fresh: an unpaid bill does not carry over, and a skipped bill is left out for that month only. A bill that isn't monthly counts in full in the month it's due. Paid bills use the actual amount and are not counted as spending.</div>
         </section>
 
         <section class="card">
@@ -488,11 +488,6 @@
         <input type="number" id="eFixed" inputmode="decimal" min="0" step="0.01" placeholder="10000">
       </label>
 
-      <h3>Set aside every month</h3>
-      <div id="eSetAside"></div>
-      <button type="button" class="add" id="eAddSetAside">+ Add item</button>
-      <div class="sum-line" id="eSetAsideSum"></div>
-
       <h3>Savings goals</h3>
       <div id="eGoals"></div>
       <button type="button" class="add" id="eAddGoal">+ Add goal</button>
@@ -519,6 +514,44 @@
     <div class="dlg-foot">
       <button type="button" class="pill" id="addCancel">Cancel</button>
       <button type="submit" class="pill primary" id="addSave">Add</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Add or change a bill -->
+<dialog id="billDlg">
+  <form class="dlg" method="dialog" id="billForm">
+    <div class="dlg-head" id="billTitle">Add a bill</div>
+    <div class="dlg-body" style="display:grid;gap:12px">
+      <label class="field">Name
+        <input type="text" id="billName" placeholder="e.g. Netflix" maxlength="60" required>
+      </label>
+      <label class="field">Amount each time (₹)
+        <input type="number" id="billAmount" inputmode="decimal" min="0.01" step="0.01" required>
+      </label>
+      <label class="field">Repeats
+        <select id="billEvery">
+          <option value="1">Every month</option>
+          <option value="2">Every 2 months</option>
+          <option value="3">Every 3 months</option>
+          <option value="6">Every 6 months</option>
+          <option value="12">Every year</option>
+          <option value="0">Just once</option>
+        </select>
+      </label>
+      <label class="field"><span id="billStartLabel">First due on</span>
+        <input type="date" id="billStart">
+      </label>
+      <div id="billFutureWrap">
+        <label class="radio-row" style="margin:0;gap:8px;align-items:center"><input type="checkbox" id="billFuture"> Change future bills too</label>
+        <div class="sum-line" id="billFutureHint"></div>
+      </div>
+    </div>
+    <div class="err" id="billErr" role="alert"></div>
+    <div class="dlg-foot">
+      <button type="button" class="pill danger" id="billRemove" style="margin-right:auto">Remove bill</button>
+      <button type="button" class="pill" id="billCancel">Cancel</button>
+      <button type="submit" class="pill primary" id="billSave">Save</button>
     </div>
   </form>
 </dialog>
@@ -1106,6 +1139,24 @@
   }
   function emptyBudget() { return { startAmount: 0, startMode: 'income', startAdjust: 0, setAside: [], goals: [], contributions: [], paid: [], reserved: [], skipped: [] }; }
 
+  // Bills can repeat every few months, or happen once. Without a first due date, a bill is due every month.
+  function isDue(s, month) {
+    if (!s.start) return true;
+    var n = monthsBetween(s.start, month);
+    return n >= 0 && (s.every ? n % s.every === 0 : n === 0);
+  }
+  function dueDate(s, month) { // the 31st becomes the last day of a shorter month
+    var last = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
+    return month + '-' + ('0' + Math.min(+s.start.slice(8, 10), last)).slice(-2);
+  }
+  function nextDue(s, month) { // for a bill that isn't due in `month`; '' when it was a one-time bill
+    var n = monthsBetween(s.start, month);
+    if (n < 0) return s.start;
+    if (!s.every) return '';
+    var m = +month.slice(0, 4) * 12 + +month.slice(5, 7) - 1 + s.every - n % s.every;
+    return dueDate(s, Math.floor(m / 12) + '-' + ('0' + (m % 12 + 1)).slice(-2));
+  }
+
   function computeBudget(d) {
     var b = d.budget || emptyBudget();
     var month = d.month, today = d.today, thisMonth = today.slice(0, 7);
@@ -1115,9 +1166,9 @@
 
     var debits = d.transactions.filter(function (t) { return t.type === 'Debit'; });
     var used = debits.map(function () { return false; });
-    function take(name) {
+    function take(name, exact) {
       var hit = [];
-      debits.forEach(function (t, i) { if (!used[i] && sameThing(t.reason, name)) { used[i] = true; hit.push(t); } });
+      debits.forEach(function (t, i) { if (!used[i] && (exact ? norm(t.reason) === norm(name) : sameThing(t.reason, name))) { used[i] = true; hit.push(t); } });
       return hit;
     }
 
@@ -1136,14 +1187,20 @@
     // Bills you don't need this month (paused subscription, not started yet...)
     var skippedBy = {};
     (b.skipped || []).filter(function (r) { return r.date.slice(0, 7) === month; }).forEach(function (r) { skippedBy[norm(r.name)] = true; });
+    // Bills with a different amount in this month only
+    var changedBy = {};
+    (b.changed || []).filter(function (r) { return r.date.slice(0, 7) === month; }).forEach(function (r) { changedBy['$' + norm(r.name)] = r.amount; });
     var setAside = b.setAside.map(function (s) {
-      var tx = take(s.name), manual = manualBy[norm(s.name)] || [];
+      var own = changedBy['$' + norm(s.name)], plan = own === undefined ? s.amount : own;
+      // Paid early? Outside its due month only the exact name counts, so "Amazon" shopping isn't taken for a yearly "Amazon Prime".
+      var due = isDue(s, month), tx = take(s.name, !due), manual = manualBy[norm(s.name)] || [];
       var reserved = Object.prototype.hasOwnProperty.call(reservedBy, norm(s.name)) ? reservedBy[norm(s.name)] : null;
       var paid = sum(tx) + sum(manual), isPaid = tx.length > 0 || manual.length > 0;
       var skipped = !isPaid && !!skippedBy[norm(s.name)];
-      return { name: s.name, budget: s.amount, paid: paid, isPaid: isPaid, auto: tx, manual: manual, amount: isPaid ? paid : skipped ? 0 : s.amount,
-        skipped: skipped, reserved: reserved, short: isPaid || skipped ? 0 : Math.max(0, s.amount - (reserved || 0)) };
-    });
+      return { name: s.name, bill: s, due: due, budget: plan, paid: paid, isPaid: isPaid, auto: tx, manual: manual, amount: isPaid ? paid : skipped ? 0 : plan,
+        skipped: skipped, reserved: reserved, short: isPaid || skipped ? 0 : Math.max(0, plan - (reserved || 0)) };
+    }).filter(function (x) { return x.due || x.isPaid; });
+    var later = b.setAside.filter(function (s) { return !setAside.some(function (x) { return x.bill === s; }); });
 
     var monthStart = month + '-01';
     var goals = b.goals.map(function (g) {
@@ -1173,7 +1230,7 @@
     var daysLeft = isCurrent ? d.daysInMonth - +today.slice(8, 10) + 1 : 0;
     var spentToday = isCurrent ? sum(spentTx.filter(function (t) { return t.day === today; })) : 0;
     return {
-      b: b, incomeMode: incomeMode, start: start, setAside: setAside, goals: goals,
+      b: b, incomeMode: incomeMode, start: start, setAside: setAside, later: later, goals: goals,
       setAsideTotal: setAsideTotal, goalsTotal: goalsTotal, spent: spent, spentCount: spentTx.length,
       left: left, spentTx: spentTx, isCurrent: isCurrent, daysLeft: daysLeft, perDay: daysLeft ? left / daysLeft : 0,
       spentToday: spentToday, todayBudget: daysLeft ? (left + spentToday) / daysLeft : 0,
@@ -1255,7 +1312,7 @@
     var due = active.filter(function (x) { return !x.isPaid; }).reduce(function (s2, x) { return s2 + x.budget; }, 0);
     $('billsSub').textContent = c.setAside.length
       ? paidCount + ' of ' + active.length + ' paid' + (due ? ' · ' + money(due) + ' still due' : ' · all done') + (skippedCount ? ' · ' + skippedCount + ' skipped' : '')
-      : 'No bills yet. Tap Edit to add your subscriptions.';
+      : c.later.length ? 'Nothing due this month' : 'No bills yet. Tap + Add bill to add your subscriptions.';
     var unpaid = active.filter(function (x) { return !x.isPaid && x.budget > 0; });
     var resHave = unpaid.reduce(function (s2, x) { return s2 + Math.min(x.reserved || 0, x.budget); }, 0);
     var resNeed = unpaid.reduce(function (s2, x) { return s2 + x.budget; }, 0);
@@ -1275,7 +1332,7 @@
         sub = 'Skipped this month · ' + money(x.budget) + ' not counted';
       } else {
         var r = x.reserved || 0;
-        sub = 'Planned ' + money(x.budget) + ' · ' + (x.reserved == null || r === 0 ? 'nothing set aside yet'
+        sub = 'Planned ' + money(x.budget) + (x.bill.start ? ', due ' + esc(niceDate(dueDate(x.bill, d.month))) : '') + ' · ' + (x.reserved == null || r === 0 ? 'nothing set aside yet'
           : r >= x.budget ? 'fully set aside' + (r > x.budget ? ' (' + money(r) + ')' : '')
           : money(r) + ' set aside, ' + money(x.short) + ' short');
         if (x.budget > 0) meter = '<div class="res-meter"><i style="width:' + Math.min(100, r / x.budget * 100) + '%"></i></div>';
@@ -1285,9 +1342,18 @@
       else if (x.skipped) btn = '<button class="pill" data-unskip="' + i + '">Undo skip</button>';
       else if (!x.isPaid) btn = (c.isCurrent ? '<button class="pill" data-res="' + i + '">Set aside…</button><button class="pill primary" data-pay="' + i + '">Mark paid</button>' : '') + '<button class="pill" data-skip="' + i + '">Skip month</button>';
       return '<div class="bill"><div class="bill-name">' + esc(x.name) + '</div>' +
-        '<div class="bill-right"><span class="status-chip ' + chip[0] + '">' + chip[1] + '</span></div>' +
+        '<div class="bill-right"><span class="status-chip ' + chip[0] + '">' + chip[1] + '</span><button class="pill" data-bill="' + i + '" aria-label="Edit ' + esc(x.name) + '">Edit</button></div>' +
         '<div class="bill-sub">' + sub + '</div>' + meter + (btn ? '<div class="bill-actions">' + btn + '</div>' : '') + '</div>';
+    }).join('') + c.later.map(function (s, i) {
+      var next = nextDue(s, d.month);
+      return '<div class="bill"><div class="bill-name">' + esc(s.name) + '</div>' +
+        '<div class="bill-right"><span class="status-chip">Not due</span><button class="pill" data-later="' + i + '" aria-label="Edit ' + esc(s.name) + '">Edit</button></div>' +
+        '<div class="bill-sub">' + money(s.amount) + ' · ' + esc(next ? 'next due ' + niceDate(next) : 'one-time, was due ' + niceDate(s.start)) + '</div></div>';
     }).join('');
+    $('billsList').querySelectorAll('[data-bill],[data-later]').forEach(function (bt) {
+      bt.addEventListener('click', function () { var x = c.setAside[+bt.getAttribute('data-bill')];
+        if (bt.hasAttribute('data-bill')) openBill(x.bill, x.budget); else openBill(c.later[+bt.getAttribute('data-later')]); });
+    });
     $('billsList').querySelectorAll('[data-pay]').forEach(function (bt) {
       bt.addEventListener('click', function () { openPaid(c.setAside[+bt.getAttribute('data-pay')]); });
     });
@@ -1372,19 +1438,6 @@
   }
 
   // ---------- budget editor ----------
-  function editRow(s) {
-    var div = document.createElement('div');
-    div.className = 'edit-row';
-    div.setAttribute('data-orig', s ? s.name : '');
-    div.innerHTML = '<input type="text" class="eName" placeholder="Item (e.g. Netflix)" maxlength="60">' +
-      '<input type="number" class="eAmt" placeholder="₹" inputmode="decimal" min="0" step="0.01">' +
-      '<button type="button" class="x" aria-label="Remove">×</button>';
-    div.querySelector('.eName').value = s ? s.name : '';
-    div.querySelector('.eAmt').value = s && s.amount !== undefined ? s.amount : '';
-    div.querySelector('.x').addEventListener('click', function () { div.remove(); updateSetAsideSum(); });
-    div.querySelector('.eAmt').addEventListener('input', updateSetAsideSum);
-    return div;
-  }
   function goalRow(g) {
     var div = document.createElement('div');
     div.className = 'edit-goal';
@@ -1403,11 +1456,6 @@
     div.querySelector('.x').addEventListener('click', function () { div.remove(); });
     return div;
   }
-  function updateSetAsideSum() {
-    var total = 0;
-    $('eSetAside').querySelectorAll('.eAmt').forEach(function (i) { total += Number(i.value) || 0; });
-    $('eSetAsideSum').textContent = 'Total set aside: ' + money(Math.round(total * 100) / 100);
-  }
   function setModeUI(mode) {
     $('eAdjustWrap').classList.toggle('hidden', mode !== 'income');
     $('eFixedWrap').classList.toggle('hidden', mode !== 'fixed');
@@ -1422,35 +1470,21 @@
     setModeUI(mode);
     $('eAdjust').value = b.startAdjust || '';
     $('eFixed').value = b.startAmount || '';
-    $('eSetAside').innerHTML = '';
-    b.setAside.forEach(function (s) { $('eSetAside').appendChild(editRow(s)); });
-    if (!b.setAside.length) $('eSetAside').appendChild(editRow());
     $('eGoals').innerHTML = '';
     b.goals.forEach(function (g) { $('eGoals').appendChild(goalRow(g)); });
-    updateSetAsideSum();
     $('editErr').textContent = '';
     $('editSave').disabled = false;
     $('editDlg').showModal();
   }
-  $('eAddSetAside').addEventListener('click', function () { var r = editRow(); $('eSetAside').appendChild(r); r.querySelector('.eName').focus(); });
   $('eAddGoal').addEventListener('click', function () { var r = goalRow(); $('eGoals').appendChild(r); r.querySelector('.gName').focus(); });
   $('editCancel').addEventListener('click', function () { $('editDlg').close(); });
   $('editForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var old = (state.data && state.data.budget) || emptyBudget();
     var mode = document.querySelector('input[name=eMode]:checked').value;
-    var b = { startMode: mode, startAmount: Number($('eFixed').value) || 0, startAdjust: Number($('eAdjust').value) || 0, setAside: [], goals: [], contributions: [] };
+    var b = { startMode: mode, startAmount: Number($('eFixed').value) || 0, startAdjust: Number($('eAdjust').value) || 0, goals: [],
+      setAside: old.setAside, paid: old.paid, skipped: old.skipped, reserved: old.reserved, changed: old.changed };
     var problem = '';
-    var billRenamed = {}, seenBill = {};
-    $('eSetAside').querySelectorAll('.edit-row').forEach(function (r) {
-      var n = r.querySelector('.eName').value.trim(), a = r.querySelector('.eAmt').value;
-      if (!n && !a) return;
-      if (!n) problem = 'Every set-aside item needs a name.';
-      else if (seenBill[norm(n)]) problem = problem || 'You have two bills called "' + n + '". Give each bill a different name (capitals don\'t count as different).';
-      seenBill[norm(n)] = true;
-      if (r.getAttribute('data-orig')) billRenamed[r.getAttribute('data-orig')] = n;
-      b.setAside.push({ name: n, amount: Number(a) || 0 });
-    });
     var renamed = {};
     var seen = {};
     $('eGoals').querySelectorAll('.edit-goal').forEach(function (r) {
@@ -1473,15 +1507,6 @@
     b.contributions = old.contributions.filter(function (c) { return renamed[c.goal]; }).map(function (c) {
       return { goal: renamed[c.goal], amount: c.amount, date: c.date };
     });
-    b.paid = (old.paid || []).filter(function (p) { return billRenamed[p.name]; }).map(function (p) {
-      return { name: billRenamed[p.name], amount: p.amount, date: p.date, tx: p.tx };
-    });
-    b.skipped = (old.skipped || []).filter(function (p) { return billRenamed[p.name]; }).map(function (p) {
-      return { name: billRenamed[p.name], date: p.date };
-    });
-    b.reserved = (old.reserved || []).filter(function (p) { return billRenamed[p.name]; }).map(function (p) {
-      return { name: billRenamed[p.name], amount: p.amount, date: p.date };
-    });
     $('editSave').disabled = true;
     $('editErr').textContent = '';
     saveBudgetToServer(b).then(function () {
@@ -1491,6 +1516,90 @@
       $('editSave').disabled = false;
       $('editErr').textContent = e.message;
     });
+  });
+
+  // ---------- add, change or remove a bill ----------
+  // thisMonth: the bill's amount in the month on screen, when it is due then
+  function openBill(s, thisMonth) {
+    state.bill = s || null;
+    state.billMonth = thisMonth;
+    $('billTitle').textContent = s ? 'Edit ' + s.name : 'Add a bill';
+    $('billName').value = s ? s.name : '';
+    $('billAmount').value = s ? s.amount || '' : '';
+    $('billEvery').value = s && s.start ? s.every : 1;
+    $('billStart').value = s ? s.start || '' : state.data.today;
+    $('billRemove').classList.toggle('hidden', !s);
+    $('billErr').textContent = '';
+    $('billFuture').checked = true;
+    $('billFutureWrap').classList.toggle('hidden', !s || thisMonth === undefined || s.every === 0);
+    billBusy(false);
+    billEveryUI();
+    billFutureUI();
+    $('billDlg').showModal();
+  }
+  function billBusy(on) { $('billSave').disabled = $('billRemove').disabled = on; }
+  function billEveryUI() {
+    var every = $('billEvery').value;
+    $('billStart').required = every !== '1';
+    $('billStartLabel').textContent = every === '0' ? 'Due on' : 'First due on' + (every === '1' ? ' (optional)' : '');
+  }
+  // "This month only" can change just the amount, so the other fields are locked to what they were.
+  function billFutureUI() {
+    var s = state.bill, future = $('billFuture').checked, m = monthName(state.data.month);
+    ['billName', 'billEvery', 'billStart'].forEach(function (id) { $(id).disabled = !future; });
+    if (!s || state.billMonth === undefined) return;
+    if (!future) { $('billName').value = s.name; $('billEvery').value = s.start ? s.every : 1; $('billStart').value = s.start || ''; billEveryUI(); }
+    var from = future ? state.billMonth : s.amount; // the amount shown follows the tick box, unless you already typed a new one
+    if (Number($('billAmount').value) === from) $('billAmount').value = future ? s.amount : state.billMonth;
+    $('billFutureHint').textContent = future
+      ? 'Changes ' + m + ' and every bill after it. Earlier months keep their amount.' + (state.billMonth !== s.amount ? ' ' + m + ' has its own amount now: ' + money(state.billMonth) + '.' : '')
+      : 'Changes the amount for ' + m + ' only. Other months stay at ' + money(s.amount) + '.';
+  }
+  // Saves the budget with this bill replaced by `next` (null removes it). Its paid, skipped and set-aside records follow a new name.
+  function saveBill(next, onlyMonth) {
+    var b = JSON.parse(JSON.stringify(state.data.budget || emptyBudget())), old = state.bill, month = state.data.month;
+    b.changed = b.changed || [];
+    function setMonth(m, amount) { // null goes back to the bill's usual amount
+      b.changed = b.changed.filter(function (r) { return !(norm(r.name) === norm(old.name) && r.date.slice(0, 7) === m); });
+      if (amount !== null) b.changed.push({ name: old.name, amount: amount, date: m + '-01' });
+    }
+    if (onlyMonth) {
+      setMonth(month, next.amount === old.amount ? null : next.amount);
+      next = old;
+    } else if (old && next && next.amount !== old.amount) {
+      setMonth(month, null);
+      // earlier months keep the amount they had
+      state.data.months.forEach(function (m) {
+        var has = b.changed.some(function (r) { return norm(r.name) === norm(old.name) && r.date.slice(0, 7) === m; });
+        if (m < month && !has && isDue(old, m)) setMonth(m, old.amount);
+      });
+    }
+    var i = old ? state.data.budget.setAside.indexOf(old) : b.setAside.length;
+    b.setAside.splice(i, 1);
+    if (next) b.setAside.splice(i, 0, next);
+    if (old) ['paid', 'reserved', 'skipped', 'changed'].forEach(function (k) {
+      b[k] = (b[k] || []).filter(function (r) { return next || norm(r.name) !== norm(old.name); });
+      b[k].forEach(function (r) { if (norm(r.name) === norm(old.name)) r.name = next.name; });
+    });
+    billBusy(true);
+    $('billErr').textContent = '';
+    saveBudgetToServer(b).then(function () { $('billDlg').close(); load(state.key, state.month); })
+      .catch(function (e) { billBusy(false); $('billErr').textContent = e.message; });
+  }
+  $('addBill').addEventListener('click', function () { openBill(); });
+  $('billEvery').addEventListener('change', billEveryUI);
+  $('billFuture').addEventListener('change', billFutureUI);
+  $('billCancel').addEventListener('click', function () { $('billDlg').close(); });
+  $('billRemove').addEventListener('click', function () {
+    if (confirm('Remove "' + state.bill.name + '" for good?\n\nIt goes from every month, including past ones. Its payments stay in your transactions and count as ordinary spending.\n\nTo leave it out of one month only, use "Skip month" instead.')) saveBill(null);
+  });
+  $('billForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var name = $('billName').value.trim();
+    var taken = ((state.data.budget || emptyBudget()).setAside).some(function (s) { return s !== state.bill && norm(s.name) === norm(name); });
+    if (!name) { $('billErr').textContent = 'Give the bill a name.'; return; }
+    if (taken) { $('billErr').textContent = 'You already have a bill called "' + name + '". Give this one a different name (capitals don\'t count as different).'; return; }
+    saveBill({ name: name, amount: Number($('billAmount').value), start: $('billStart').value, every: Number($('billEvery').value) }, !$('billFuture').checked);
   });
 
   // ---------- mark a bill as paid ----------
