@@ -1,0 +1,133 @@
+# Project handoff
+
+Everything a new Claude chat needs to continue this project. For full setup steps, see [SETUP.md](SETUP.md).
+
+**To start a fresh chat,** open the project folder in Claude Code and say:
+
+> Read HANDOFF.md and local-only/PRIVATE-NOTES.md, follow my preferences in them, then help me with: …
+
+Without the laptop, paste this file (or its GitHub link) into any Claude chat.
+
+> **This repository is public.** Never put these in it: keys, the words in `PRIVATE_REASONS`, real transactions, personal amounts, names or email addresses. Keys live in Apps Script → Project Settings → Script Properties. Budget amounts live in the sheet's **Budget** tab. Private notes live in `local-only/` on the owner's laptop, which git ignores.
+
+## Owner's preferences
+
+Rules the owner has given:
+
+1. **Push only after they confirm.** Make and test the change locally, show what changed, ask, then push.
+2. **Every push also updates this file**, so it always matches what is live.
+3. **Decide by yourself when to delegate.** Large, easy-to-describe parts can go to cheaper models (Sonnet, Haiku) while the main model plans, does the hard parts and reviews. Do small tasks directly.
+4. **Stay anonymous on GitHub.** Commit only with the GitHub noreply address already set in git config. Check it before committing.
+5. **Give the whole backend file to copy and paste**, never fragments to merge by hand.
+
+How to work with them (what has worked well):
+
+- Plain words, no jargon. Lead with the result or the answer.
+- Numbered, click-by-click steps for anything they must do themselves, naming the exact app, tab and button. Say clearly when there is nothing for them to do.
+- Say whether a change is **live**, **pushed but not live**, or **only on the laptop**, and whether Apps Script needs a new deployment.
+- After a push, wait until GitHub Pages really serves the new version before calling it live. Remind them to close the app fully and reopen it.
+- Be honest about what was tested with made-up data and what was not checked on the real tracker.
+- Smallest complete change. Don't add extra features; offer them in one line.
+- If a request is ambiguous, take the sensible reading and say which one. Ask only when the answer changes the work.
+- Use they/them for people whose pronouns haven't been given.
+- Screenshots and pasted SMS or code are often the whole message. Work out what is wrong and say what to do next.
+
+## What it is
+
+Bank SMS on an Android phone are sent by **MacroDroid** to a **Google Apps Script** web app bound to a Google Sheet ("Expense Tracker"). It logs each transaction to the **Transactions** tab and asks for a reason when needed. A dashboard app on **GitHub Pages** reads the data back.
+
+- Dashboard: https://jithinviju.github.io/expense-tracker/
+- Backend: [`apps-script/Code.gs`](apps-script/Code.gs). Pasted into the sheet's Apps Script project.
+- Dashboard app: [`index.html`](index.html), plus `manifest.webmanifest`, `sw.js` and `icons/` (installable PWA, no build step). The backend URL is `API_URL` in `index.html`.
+
+## Current state (1 January 2027)
+
+- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v25`). Nothing is waiting to be deployed. All tests pass.
+- **Real data starts in January 2027.**
+- **Not yet confirmed on the real tracker:** `PRIVATE_REASONS` hiding (no payment has used a private word yet), **Restore**, and what the family key receives (needs that key; don't ask for it). All three pass tests on a fake sheet.
+
+Keep this section to the present: replace it at each push, don't add a history.
+
+## Sheet tabs
+
+- **Transactions:** Date, Type (Debit/Credit), Amount, Merchant / Note, Reason, Raw SMS, Family label (column G). Split rows leave Raw SMS blank. Rows added in the app have "Added manually in the dashboard" there.
+- **Monthly Summary:** formulas for income, expenses, net and totals by reason. Built by running `setup()` once.
+- **Budget:** one row per item (Setting, Set aside, Goal, Contribution, Paid, Reserved, Skipped). Edit it from the app, not by hand.
+- **Deleted:** the same columns plus "Deleted at". Created on the first delete. Leave it alone.
+
+## Phone flow
+
+1. One MacroDroid SMS trigger posts `step: "check"` with the SMS text. Its regex:
+   `(?is).*(debited|credited|spent|deducted|withdrawn|withdrawal|wdl|sent rs|received rs|paid rs).*`
+2. The server replies with one of:
+   - `ignored`: an OTP, a toll/FASTag debit, a credit card bill payment, an advance notice ("will be debited"), a duplicate, or no amount in the SMS.
+   - `logged`: logged without asking. Fuel and travel debits become **Conveyance**; ATM and cardless withdrawals become **Cash withdrawal**.
+   - `ask_reason`: the payment is saved at once as **Needs reason**, then MacroDroid asks for a reason and posts it, which fills that row in. A missed pop-up is completed in the dashboard (`setReason`).
+3. Split shorthand: `Groceries 320, Snacks 120, Soap`. Each item gets its amount, the last item gets the rest, and any leftover goes to "Miscellaneous".
+
+MacroDroid notes: on the owner's version, magic text is `{sms_message}` and `{lv=variable}`, and typed input is **Set Variable → User prompt**. Its **System Log** shows each step, and is the first thing to check when a payment goes missing.
+
+## Design decisions
+
+- **Save first, ask second,** so a missed pop-up never loses a payment.
+- Cash counts as spent when withdrawn, so cash purchases are not added by hand.
+- Credit card bill payments are ignored, because each card purchase is already logged from its own SMS.
+- Advance notices are ignored, including ones that add "Ignore if already paid"; the later "debited" SMS is the one that counts.
+- Bill and goal names are matched to reasons ignoring case and punctuation. Duplicate names give a warning.
+- Each month starts fresh: unpaid bills never carry over, and a bill can be skipped for one month.
+- The budget starts from **income received this month** with an optional ± adjustment, or a fixed amount.
+- **Balances take off bills and goals up front**, at the planned amount, even if the money hasn't been moved yet. This is the owner's choice; don't switch to counting only money actually set aside.
+- **The family view shows only amount, reason and day.** Never the merchant, time, totals or charts. This is done on the server, so nothing else reaches the family's device.
+- Delete asks for confirmation, then keeps the row for 24 hours. Expired rows are cleared when the app is opened or an SMS arrives, which avoids the extra permission a timer needs.
+- The sheet locale is United Kingdom (the India locale showed Hindi month names), the timezone is IST, and the script uses `@OnlyCurrentDoc`.
+- Stay with Apps Script and plain JavaScript. Another language would add upkeep without making it faster.
+
+## Dashboard features
+
+- **Overview:** income, expenses, **left after bills and goals**, a money-flow (Sankey) chart, where money went and came from, a 6-month chart, and transactions.
+  - For the current month the balance equals the Budget tab's "Left to spend" when the budget starts from income with no adjustment. For past months, unpaid bills are not taken off, and only goal money actually added is.
+  - **+ Add** for payments without an SMS. Tap a transaction to add a missing reason, set a family label, or delete it. **Recently deleted** has Restore.
+- **Budget** (owner only):
+  - Left to spend, per day, and per week (hidden when fewer than 7 days remain).
+  - Bars for today and this week, with the percentage used: green below 35%, yellow from 35%, orange from 85%, red from 100%.
+  - The week runs **Sunday to Saturday**, cut off at month edges, with a note giving the days left and explaining short weeks.
+  - Bills: Paid / Due, **Mark paid**, **Undo**, **Set aside…**, **Skip month**. A bill is ticked automatically when a payment's reason matches its name.
+  - A money-flow table, and savings goals with deadlines and **Add money**.
+- **Family view:** the same link, signed in with the family key. **Preview family view** shows what the family sees.
+  - Reasons containing a word from `PRIVATE_REASONS` show as "Personal". A label picked by hand wins.
+
+## Script Properties (values never committed)
+
+| Property | Used for |
+|---|---|
+| `SECRET_KEY` | MacroDroid webhook, and the owner's dashboard login |
+| `DASHBOARD_KEY` | Optional: a separate owner login for the dashboard |
+| `FAMILY_KEY` | Family dashboard login (transactions only) |
+| `PRIVATE_REASONS` | Optional, comma-separated words. Matching reasons show as "Personal" in the family view |
+
+## Making changes
+
+1. Edit `apps-script/Code.gs` and/or `index.html`.
+2. If the dashboard changed, raise the cache number in `sw.js`, so installed apps pick up the update.
+3. If the backend changed, copy `Code.gs` over `Code - PASTE INTO APPS SCRIPT.txt` (git ignores it) and open it for the owner.
+4. Test (below).
+5. Update this file, including **Current state**.
+6. **Ask the owner, then push.** Pages usually updates in a minute or two. If a build stays queued, leave it: pushing again or cancelling restarts the wait.
+7. For backend changes, the owner pastes the code, saves, then **Deploy → Manage deployments → Edit (pencil) → New version → Deploy**. "New deployment" would change the URL and break the phone and the dashboard.
+
+Keep the dashboard working with the previous backend too, because the site updates before the owner deploys.
+
+## Testing
+
+- Tests run `Code.gs` in Node against a fake in-memory sheet. They are in `local-only/tests/` on the owner's laptop: `node <name>_test.js "<path to Code.gs>"` should end in `ALL PASS` or `ALL OK` (`up_test.js` prints one line per sample instead, each starting with `ok`).
+- `local-only/tests/dashboard_check.js <index.html> <output folder>` checks the balance and chart maths, and writes sample pages to open or screenshot in headless Edge. `index.html` uses `window.MOCK_API` instead of the real server when it is set.
+- Check both light and dark mode, and phone width (about 390px).
+- **Testing the live backend:** a `check` with an ordinary payment SMS **writes a row**, so don't use one. Safe calls: `dashboard` (it only clears expired Deleted rows), a `check` with an advance notice, and any action with a wrong key. A new action replies "Wrong key" when deployed and "Unauthorized" when it isn't. An SMS text with no amount in it is never saved, so it can safely test the ignore rules.
+
+## Ideas not done yet
+
+- SBI may not send an SMS for every payment; its email alerts could fill the gap. This needs a sample email first.
+- Show the sender for credits where the name comes out blank. This needs a sample SMS.
+- Set a family label per private word automatically, instead of always "Personal".
+- An iPhone version of the phone flow (iOS Shortcuts).
+- Change `SECRET_KEY`, then update MacroDroid and sign in to the app again.

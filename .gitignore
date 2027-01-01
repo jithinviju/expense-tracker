@@ -1,0 +1,5 @@
+# Copy-paste helper for the Apps Script editor (duplicate of apps-script/Code.gs)
+*PASTE INTO APPS SCRIPT.txt
+
+# Private notes and tests: never upload
+local-only/
