@@ -248,8 +248,16 @@ function getDashboardData(key, month) {
     return { ok: true, role: role, month: selected, months: months, count: recent.length, transactions: recent.slice(0, 1000) };
   }
 
+  const year = { income: 0, expenses: 0 }; // January to December of the selected month's year
+  Object.keys(totals).forEach(function (m) {
+    if (m.slice(0, 4) !== selected.slice(0, 4)) return;
+    year.income += totals[m].income;
+    year.expenses += totals[m].expenses;
+  });
+
   return {
     ok: true,
+    year: { income: round(year.income), expenses: round(year.expenses) },
     month: selected,
     months: months,
     income: round(sel.income),

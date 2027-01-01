@@ -425,6 +425,9 @@
             <div class="meter-row"><span id="weekLabel"></span><span id="weekRight"></span></div>
             <div class="meter" id="weekMeter"><div style="width:0"></div></div>
             <div class="note" id="weekNote"></div>
+            <div class="meter-row"><span id="longLabel"></span><span id="longRight"></span></div>
+            <div class="meter" id="longMeter"><div style="width:0"></div></div>
+            <div class="note"><span id="longNote"></span> <button type="button" class="add" id="longSwitch" style="font-size:inherit;padding:0"></button></div>
           </div>
         </section>
 
@@ -1286,6 +1289,17 @@
     bar.firstElementChild.style.width = Math.min(100, pct) + '%';
   }
 
+  // The third bar: this month, or the whole year when you switch it
+  function renderLong(d, c) {
+    var year = !!state.showYear && !!d.year;
+    if (year) spendMeter('long', 'this year', d.year.expenses, d.year.income);
+    else spendMeter('long', 'this month', c.spent, c.left + c.spent);
+    $('longNote').textContent = year ? 'Everything you spent in ' + d.month.slice(0, 4) + ', bills included, out of the income you received.' : 'What you can spend this month, after bills and goals.';
+    $('longSwitch').textContent = year ? 'Show month' : 'Show year';
+    $('longSwitch').classList.toggle('hidden', !d.year);
+  }
+  $('longSwitch').addEventListener('click', function () { state.showYear = !state.showYear; renderLong(state.data, state.budgetCalc); });
+
   function renderBudget(d) {
     var c = computeBudget(d);
     state.budgetCalc = c;
@@ -1310,6 +1324,7 @@
       spendMeter('today', 'today', c.spentToday, c.todayBudget);
       spendMeter('week', 'this week', c.week.spent, c.week.budget);
       $('weekNote').textContent = weekNote(c.week, d.month);
+      renderLong(d, c);
     }
 
     // Bills this month
