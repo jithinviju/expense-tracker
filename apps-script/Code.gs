@@ -616,6 +616,11 @@ function renameReasons_(renames, notPaid) {
 function saveBudget(key, b) {
   if (roleForKey_(key) !== 'owner') return { ok: false, error: 'Wrong key' };
   if (!b || typeof b !== 'object') return { ok: false, error: 'No budget sent' };
+  // A damaged request must not wipe the budget. Empty lists are fine: that is a real empty budget.
+  const broken = ['setAside', 'goals', 'contributions', 'paid', 'reserved', 'skipped', 'changed', 'notPaid'].some(function (k, i) {
+    return !Array.isArray(b[k]) && (i < 2 || b[k] != null);
+  });
+  if (broken) return { ok: false, error: 'The budget sent was incomplete, so nothing was changed. Reload the app and try again.' };
 
   const num = function (v) { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
   const name = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 60); };
@@ -675,12 +680,17 @@ function saveBudget(key, b) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let sheet = ss.getSheetByName(BUDGET_SHEET);
     if (!sheet) sheet = ss.insertSheet(BUDGET_SHEET);
-    sheet.clearContents();
-    sheet.getRange(1, 1, 1, BUDGET_HEADERS.length).setValues([BUDGET_HEADERS]).setFontWeight('bold');
+    // Never clear first: if the script stopped there, the budget would be gone. One write replaces
+    // the old rows and blanks the leftover ones, so the sheet always holds the old or the new budget.
+    const grid = [BUDGET_HEADERS].concat(rows);
+    while (grid.length < sheet.getLastRow()) grid.push(BUDGET_HEADERS.map(function () { return ''; }));
+    if (sheet.getMaxRows() < grid.length) sheet.insertRowsAfter(sheet.getMaxRows(), grid.length - sheet.getMaxRows());
+    sheet.getRange(1, 1, 1, BUDGET_HEADERS.length).setFontWeight('bold');
     sheet.setFrozenRows(1);
-    sheet.getRange(2, 5, Math.max(rows.length, 1), 3).setNumberFormat('@'); // dates and ids as plain text
-    sheet.getRange(2, 1, rows.length, BUDGET_HEADERS.length).setValues(rows);
-    sheet.getRange(2, 3, rows.length, 2).setNumberFormat(MONEY_FORMAT);
+    sheet.getRange(2, 5, grid.length - 1, 3).setNumberFormat('@'); // dates and ids as plain text
+    sheet.getRange(2, 3, grid.length - 1, 2).setNumberFormat(MONEY_FORMAT);
+    sheet.getRange(1, 1, grid.length, BUDGET_HEADERS.length).setValues(grid);
+    SpreadsheetApp.flush();
     renameReasons_(list(b.renames, 100), list(b.notPaid, 3000));
   } finally {
     lock.releaseLock();

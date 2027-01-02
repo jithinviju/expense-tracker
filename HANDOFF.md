@@ -42,7 +42,8 @@ Bank SMS on an Android phone are sent by **MacroDroid** to a **Google Apps Scrip
 
 ## Current state (2 January 2027)
 
-- **Everything is live:** the owner deployed the backend with `READ_KEY` and set that property, and the site matches `index.html` (app cache `expense-tracker-v34`). Nothing is waiting to be deployed. All tests pass.
+- **Site:** app cache `expense-tracker-v35`. The page's script is now locked by a hash (see Security), and an update no longer deletes other apps' offline copies.
+- **Backend, waiting for the owner to deploy:** a safer `saveBudget()`. It no longer clears the Budget tab before writing, and it refuses an incomplete budget. The site works with the old and the new backend. All tests pass.
 - **Real data starts in January 2027.**
 - **Not yet confirmed on the real tracker:** `PRIVATE_REASONS` hiding (no payment has used a private word yet), **Restore**, and what the family key receives (needs that key; don't ask for it). All three pass tests on a fake sheet.
 
@@ -174,7 +175,7 @@ How the dashboard should look and feel. **The owner chose this look on 2 Jan 202
 | `SECRET_KEY` | The phone. Also the owner's dashboard login, but only while `DASHBOARD_KEY` is not set |
 | `DASHBOARD_KEY` | Recommended: a separate owner login. Once set, the phone's key can only add payments, not read or delete |
 | `FAMILY_KEY` | Family dashboard login (transactions only) |
-| `READ_KEY` | Optional: lets the owner's dashboard, and Justin through it, see everything the owner sees except recently deleted (the owner's wish), but never change anything. Signing in to the tracker with it shows the full app, marked "view only", without edit buttons. Delete it to switch that access off. Must differ from the other keys |
+| `READ_KEY` | Optional: lets the owner's dashboard server see everything the owner sees except recently deleted (the owner's wish), but never change anything. Signing in to the tracker with it shows the full app, marked "view only", without edit buttons. Delete it to switch that access off. Must differ from the other keys |
 | `PRIVATE_REASONS` | Optional, comma-separated words. Matching reasons show as "Personal" in the family view |
 
 ## Security
@@ -183,12 +184,14 @@ How the dashboard should look and feel. **The owner chose this look on 2 Jan 202
 - Each key gets only what it needs: the phone adds, the family view reads amount, reason and day, `READ_KEY` reads everything except recently deleted and changes nothing, and the owner does everything.
 - Text from an SMS is untrusted. Use `esc()` for anything put into the page, and `safeText_()` for anything written to the sheet (it stops formulas).
 - The Content-Security-Policy at the top of `index.html` lets the page contact only itself and Google Apps Script. A new outside service must be added there, or it is blocked.
+- **The page's script only runs if it matches the SHA-256 hash in that policy**, so text that slips past `esc()` still can't run code. After any change to the script, run `csp_test.js` and paste the hash it prints, or **the whole page stops working**. Inline `onclick="…"` attributes don't work either: use `addEventListener`.
+- **`saveBudget()` must never clear the Budget tab first.** It replaces everything in one write, so a failure leaves the old budget or the new one.
 - **Accepted limits:** anyone can text the phone a fake "debited" SMS and it is logged (delete it in the app). Someone could flood the public address and slow the backend down. A device that remembers the key opens without asking.
 
 ## Making changes
 
 1. Edit `apps-script/Code.gs` and/or `index.html`.
-2. If the dashboard changed, raise the cache number in `sw.js`, so installed apps pick up the update.
+2. If the dashboard changed, raise the cache number in `sw.js`, so installed apps pick up the update, and run `csp_test.js` to check the script's hash.
 3. If the backend changed, copy `Code.gs` over `Code - PASTE INTO APPS SCRIPT.txt` (git ignores it) and open it for the owner.
 4. Test (below).
 5. Update this file, including **Current state**.
@@ -201,19 +204,21 @@ Keep the dashboard working with the previous backend too, because the site updat
 
 - Tests run `Code.gs` in Node against a fake in-memory sheet. They are in `local-only/tests/` on the owner's laptop: `node <name>_test.js "<path to Code.gs>"` should end in `ALL PASS` or `ALL OK` (`up_test.js` prints one line per sample instead, each starting with `ok`).
 - `local-only/tests/dashboard_check.js <index.html> <output folder>` checks the balance and chart maths, and writes sample pages to open or screenshot in headless Edge. `index.html` uses `window.MOCK_API` instead of the real server when it is set.
-- `local-only/tests/attack_page.js <folder>` writes a page with hostile text in every field. Open it in headless Edge: "code that ran" must be 0.
+- Some tests write made-up sample files (`own*.json`) to the system temp folder, never to this one. Check `git status` for strays before staging.
+- `local-only/tests/safe_test.js <Code.gs>` stops a budget save at every step and checks that nothing is lost. `local-only/tests/csp_test.js` checks the script's hash and the cache clean-up.
+- `local-only/tests/attack_page.js <folder>` writes two pages with hostile text in every field. Open both in headless Edge: "code that ran" must be 0 in both. "Planted probes that ran" must be 0 in `attack.html` (the real policy) and 2 in `attack_open.html` (which shows the check works).
 - Check both light and dark mode, and phone width (about 390px).
 - **Testing the live backend:** a `check` with an ordinary payment SMS **writes a row**, so don't use one. Safe calls: `dashboard` (it only clears expired Deleted rows), a `check` with an advance notice, and any action with a wrong key. A new action replies "Wrong key" when deployed and "Unauthorized" when it isn't. An SMS text with no amount in it is never saved, so it can safely test the ignore rules.
 
 ## Linking from another dashboard
 
-The owner is building a dashboard (`Documents\Dashboard`) and an AI called Justin (`Documents\Justin`). **They share one key, `READ_KEY`** (owner's decision). Only the dashboard calls this tracker; Justin sends the same key to the dashboard and gets expenses from there. Switches in the dashboard turn Justin's access off. Never give either one the owner's key.
+The owner is building a dashboard (`Documents\Dashboard`) and an AI called Justin (`Documents\Justin`). **`READ_KEY` is only for the dashboard's server.** Justin has a separate key, created by the dashboard, and gets expenses from the dashboard, never from this tracker. Switches in the dashboard turn Justin's access off. Never give either one the owner's key.
 
-**The dashboard reuses this page's sums.** It reads these functions by name from the live `index.html`: `sum`, `norm`, `sameThing`, `monthsBetween`, `daysInclusive`, `emptyBudget`, `isDue`, `dueDate`, `weekOf`, `computeBudget`. Renaming or re-indenting one, or making one call a new function, breaks its Money card until the dashboard is updated too.
+**The dashboard reuses this page's sums.** It reads these functions by name from the live `index.html`: `sum`, `norm`, `sameThing`, `monthsBetween`, `daysInclusive`, `emptyBudget`, `isDue`, `dueDate`, `weekOf`, `computeBudget`. Renaming or re-indenting one, or making one call a new function, breaks its Money card until the dashboard is updated too. **The dashboard is also going to pin these ten functions by hash, so any change to one, even a comment, needs a matching dashboard update.**
 
 - **Simplest:** link to https://jithinviju.github.io/expense-tracker/, which opens signed in on a device that remembers the key.
 - **To show figures:** POST `{"action":"dashboard","key":"…","month":"yyyy-MM"}` as `text/plain` to `API_URL` (in `index.html`). The reply has `income`, `expenses`, `net`, `year`, `transactions` and `budget`. "Left to spend" is not in the reply: `computeBudget()` in `index.html` works it out, so reuse that function instead of writing the sum again.
-- **Never put a key in that repository.** Keep `READ_KEY` in the dashboard's Script Properties and on Justin's server side, never in a web page. The reply has `role: "reader"`, and every action that changes data answers "Wrong key". It includes real reasons, even ones the family view hides.
+- **Never put a key in that repository.** Keep `READ_KEY` in the dashboard's Script Properties only, never in a web page or in Justin. The reply has `role: "reader"`, and every action that changes data answers "Wrong key". It includes real reasons, even ones the family view hides.
 - All sites under `jithinviju.github.io` share browser storage. Any page there can read the tracker's saved key (`expenseTrackerKey`), which can change data, so other projects must not use it. Don't load outside scripts on any of them.
 
 ## Ideas not done yet

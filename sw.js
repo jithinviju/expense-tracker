@@ -1,6 +1,6 @@
 // Keeps the app shell (page, icons) on the device so it opens instantly.
 // Data requests to Apps Script always go to the network and are never cached.
-const CACHE = 'expense-tracker-v34';
+const CACHE = 'expense-tracker-v35';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -9,8 +9,8 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches.keys() // other apps on this address keep their caches here too: only remove our own
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('expense-tracker-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
