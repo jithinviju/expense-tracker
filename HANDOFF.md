@@ -42,7 +42,7 @@ Bank SMS on an Android phone are sent by **MacroDroid** to a **Google Apps Scrip
 
 ## Current state (2 January 2027)
 
-- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v32`). Nothing is waiting to be deployed. All tests pass.
+- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v33`). Nothing is waiting to be deployed. All tests pass.
 - **Real data starts in January 2027.**
 - **Not yet confirmed on the real tracker:** `PRIVATE_REASONS` hiding (no payment has used a private word yet), **Restore**, and what the family key receives (needs that key; don't ask for it). All three pass tests on a fake sheet.
 
@@ -120,14 +120,18 @@ The owner plans to move to an iPhone. Only the phone part changes: Apple's **Sho
 
 ## Design principles
 
-How the dashboard should look and feel. **The owner likes the current design, so keep it:** new features should look as if they were always there. Don't restyle or redesign unless asked.
+How the dashboard should look and feel. **The owner chose this look on 2 Jan 2027 from a picture of a dark glass dashboard ("futuristic yet simple"), so keep it:** new features should look as if they were always there. Don't restyle or redesign unless asked.
 
 - **Logo:** a line graph going up, the owner's choice. A blue line with an orange end point on near-black, above a thin white base line. The source is `icons/icon.svg`; the two PNGs are made from it. Keep the drawing inside the middle 80%, because phones crop it to a circle.
 
 - **Answer first.** The biggest number on a screen is the one the owner needs ("what can I spend?"). The sum behind it goes in small grey text below, such as "₹X minus ₹Y bills and ₹Z goals".
 - **Never make money look free when it isn't.** Take off bills and goals before showing what's left, and use the same figure on both tabs.
-- **Phone first.** One column, at most 720px wide, checked at about 390px. Nothing overflows the page; a wide chart scrolls inside its own card.
-- **Calm cards.** White or near-black rounded cards on a soft background, system font, plenty of space, thin lines. No decoration, themes, libraries or web fonts.
+- **Phone first.** One column on phones, checked at about 390px. From 1000px wide, cards sit side by side in a 12-column grid, at most 1240px wide, with no large empty cards. Nothing overflows the page; a wide chart scrolls inside its own card.
+- **Glass cards.** Each card has a soft top-to-bottom gradient (`--glass`), a thin border (`--ring`) and a light top edge (`--edge`). The page is deep blue-black (pale blue-grey in light mode) with one faint glow at the top. Corners are 20px, buttons are pills, and the selected one is muted silver (dark in light mode).
+- **Easy on the eyes.** The owner found the first version too bright. Text is soft grey-white, never pure white, buttons are muted silver and colours are toned down. Keep text contrast at 4.5:1 or more.
+- **Comfortable on a phone.** Buttons are about 40px tall, and text boxes use 16px text so an iPhone doesn't zoom in.
+- **The style for every project.** The owner wants the dashboard and personal AI to use this look too. Copy the colour variables and the "Glass look" styles from `index.html`.
+- **Futuristic but simple.** Large, medium-weight numbers, and progress bars cut into thin ticks like a gauge. That is the only special effect: no neon, moving backgrounds, libraries or web fonts. System font throughout.
 - **Light and dark** both follow the phone's setting. Use the colour variables at the top of `index.html`, never fixed colours in new code.
 - **A colour always means the same thing:**
 
