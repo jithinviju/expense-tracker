@@ -87,12 +87,14 @@ These option names are from memory. If your MacroDroid version shows them a litt
 
 ## 5. iPhone: Shortcuts (future)
 
-Create an automation: **Message > Message Contains** `debited` (one automation per keyword) **> Run Immediately**:
+Not tested on an iPhone yet. See "Switching to iPhone" in [HANDOFF.md](HANDOFF.md) for what to check first.
+
+Create an automation with the sender left blank: **Message > Message Contains** `debited` (one automation per keyword) **> Run Immediately**:
 1. **Get Contents of URL**: POST, JSON body `key` = secret, `step` = `check`, `sms` = Shortcut Input.
 2. **If** Contents of URL contains `ask_reason`:
    **Ask for Input** (Prompt: Shortcut Input), then **Get Contents of URL**: POST, JSON `key`, `sms` = Shortcut Input, `reason` = Provided Input.
 
-Rules only live on the server, so tolls and Conveyance work the same on iPhone. If the phone is locked and you skip the prompt, send an empty reason. Fuel and travel are still logged as Conveyance, and everything else is logged as **Uncategorized**.
+Rules only live on the server, so tolls and Conveyance work the same on iPhone. The payment is saved as **Needs reason** before the prompt, so step 2 is optional: if you skip it, add the reason in the app. Never send an empty reason, because that logs the payment as **Uncategorized**.
 
 ## 6. Reason shorthand
 

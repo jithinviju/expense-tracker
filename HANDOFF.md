@@ -40,7 +40,7 @@ Bank SMS on an Android phone are sent by **MacroDroid** to a **Google Apps Scrip
 - Backend: [`apps-script/Code.gs`](apps-script/Code.gs). Pasted into the sheet's Apps Script project.
 - Dashboard app: [`index.html`](index.html), plus `manifest.webmanifest`, `sw.js` and `icons/` (installable PWA, no build step). The backend URL is `API_URL` in `index.html`.
 
-## Current state (1 January 2027)
+## Current state (2 January 2027)
 
 - **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v31`). Nothing is waiting to be deployed. All tests pass.
 - **Real data starts in January 2027.**
@@ -82,6 +82,23 @@ Keep this section to the present: replace it at each push, don't add a history.
 3. Split shorthand: `Groceries 320, Snacks 120, Soap`. Each item gets its amount, the last item gets the rest, and any leftover goes to "Miscellaneous".
 
 MacroDroid notes: on the owner's version, magic text is `{sms_message}` and `{lv=variable}`, and typed input is **Set Variable → User prompt**. Its **System Log** shows each step, and is the first thing to check when a payment goes missing.
+
+## Switching to iPhone (planned)
+
+The owner plans to move to an iPhone. Only the phone part changes: Apple's **Shortcuts** app replaces MacroDroid. The sheet, backend and dashboard stay the same, and the dashboard installs from Safari (**Share → Add to Home Screen**). Steps are in [SETUP.md](SETUP.md), section 5. **Nothing here has been tested on an iPhone.**
+
+- **Recommended setup: save silently.** Each automation only posts `step: "check"`, and the owner adds reasons later in the app. An instant prompt is possible, but may need the phone unlocked or a notification tapped.
+- **One Message automation per word,** because Shortcuts has no regex trigger: debited, credited, spent, deducted, withdrawn, withdrawal, wdl, sent rs, received rs, paid rs. Leave the sender blank (banks usually can't be picked as a contact) and choose **Run Immediately**.
+- An SMS that matches two words is sent twice. The server ignores the second copy, as long as the text is the same.
+- **Check first on the real phone:**
+  1. It runs for bank texts that iOS files under unknown senders or transactions.
+  2. It runs while the phone is locked, without asking to confirm. Some people reported being asked.
+  3. Whether capital letters matter in "Message Contains" ("Sent Rs" and "sent rs").
+  4. Two matching words really give one row in the sheet.
+- **Run both phones side by side for about a week** before relying on the iPhone. If both get the same SMS, it is logged once.
+- **Fallback:** if the bank SIM isn't the one carried every day, leave it in the old Android at home, on charge and Wi-Fi, with MacroDroid running.
+- Shortcuts has little logging, so compare with the bank statement when a payment seems missing.
+- Automations don't sync between Apple devices. The secret key is stored inside the shortcut, so never share that shortcut.
 
 ## Design decisions
 
@@ -188,5 +205,5 @@ The owner plans an overall dashboard in a separate repository. This project need
 - SBI may not send an SMS for every payment; its email alerts could fill the gap. This needs a sample email first.
 - Show the sender for credits where the name comes out blank. This needs a sample SMS.
 - Set a family label per private word automatically, instead of always "Personal".
-- An iPhone version of the phone flow (iOS Shortcuts).
+- The iPhone phone flow: see "Switching to iPhone".
 - Change `SECRET_KEY`, then update MacroDroid and sign in to the app again.
