@@ -494,6 +494,11 @@
       <h3>Savings goals</h3>
       <div id="eGoals"></div>
       <button type="button" class="add" id="eAddGoal">+ Add goal</button>
+
+      <h3>Other spending</h3>
+      <label class="field">Name for spending that isn't a bill or a goal
+        <input type="text" id="eOther" maxlength="16" placeholder="Everyday">
+      </label>
     </div>
     <div class="err" id="editErr" role="alert"></div>
     <div class="dlg-foot">
@@ -529,6 +534,7 @@
       <label class="field">Name
         <input type="text" id="billName" placeholder="e.g. Netflix" maxlength="60" required>
       </label>
+      <div class="sum-line hidden" id="billNameHint" style="margin-top:-6px">A new name also changes past payments with this exact name.</div>
       <label class="field">Amount each time (₹)
         <input type="number" id="billAmount" inputmode="decimal" min="0.01" step="0.01" required>
       </label>
@@ -906,7 +912,7 @@
     goals = paint(flowRows(goals, 6), 'var(--goal)');
     everyday = paint(flowRows(everyday, 10), 'var(--expense)');
     var spent = bills.length && everyday.length
-      ? [branch('Bills', 'var(--setaside)', bills), branch('Everyday', 'var(--expense)', everyday)]
+      ? [branch('Bills', 'var(--setaside)', bills), branch(otherName(d), 'var(--expense)', everyday)]
       : bills.concat(everyday);
     var kids = spent.length ? [branch('Expenses', 'var(--expense)', spent)] : [];
     var sources = flowRows(d.incomeByReason.map(toRow), 6);
@@ -1164,6 +1170,9 @@
     return dueDate(s, Math.floor(m / 12) + '-' + ('0' + (m % 12 + 1)).slice(-2));
   }
 
+  // What to call spending that isn't a bill or a goal, everywhere it appears
+  function otherName(d) { return (d.budget && d.budget.otherName) || 'Everyday'; }
+
   function computeBudget(d) {
     var b = d.budget || emptyBudget();
     var month = d.month, today = d.today, thisMonth = today.slice(0, 7);
@@ -1396,18 +1405,18 @@
     var parts = [
       { k: 'Set aside', v: c.setAsideTotal, cls: '', color: 'var(--setaside)' },
       { k: 'Savings goals', v: c.goalsTotal, cls: '', color: 'var(--goal)' },
-      { k: 'Spent so far', v: c.spent, cls: '', color: 'var(--expense)' },
+      { k: otherName(d), v: c.spent, cls: '', color: 'var(--expense)' },
       { k: 'Left to spend', v: leftPos, cls: 'left', color: '' },
     ];
     $('segSub').textContent = c.incomeMode
       ? 'Out of ' + money(c.start) + ' (income received this month' + (c.b.startAdjust ? ', adjusted by ' + signed(c.b.startAdjust) : '') + ')'
       : 'Out of your ' + money(c.start) + ' starting amount';
     $('segBar').innerHTML = parts.filter(function (p) { return p.v > 0; }).map(function (p) {
-      return '<div class="' + p.cls + '" style="flex:' + (p.v / whole) + ' 1 0;' + (p.color ? 'background:' + p.color : '') + '" title="' + p.k + ': ' + money(Math.round(p.v)) + '"></div>';
+      return '<div class="' + p.cls + '" style="flex:' + (p.v / whole) + ' 1 0;' + (p.color ? 'background:' + p.color : '') + '" title="' + esc(p.k) + ': ' + money(Math.round(p.v)) + '"></div>';
     }).join('');
     $('segBar').setAttribute('aria-label', parts.map(function (p) { return p.k + ' ' + money(Math.round(p.v)); }).join(', '));
     $('segLegend').innerHTML = parts.map(function (p) {
-      return '<div class="row"><span class="swatch ' + p.cls + '" style="' + (p.color ? 'background:' + p.color : '') + '"></span><span>' + p.k + '</span><b>' + money(Math.round(p.v * 100) / 100) + '</b></div>';
+      return '<div class="row"><span class="swatch ' + p.cls + '" style="' + (p.color ? 'background:' + p.color : '') + '"></span><span>' + esc(p.k) + '</span><b>' + money(Math.round(p.v * 100) / 100) + '</b></div>';
     }).join('') + (c.left < 0 ? '<div class="row"><span></span><span style="color:var(--bad);font-weight:600">▼ Over budget</span><b style="color:var(--bad)">' + money(Math.abs(Math.round(c.left))) + '</b></div>' : '');
 
     // Money flow, step by step
@@ -1426,7 +1435,7 @@
       row(esc(s.name), tag, s.amount);
     });
     c.goals.forEach(function (g) { if (g.reserve > 0) row('Savings: ' + esc(g.name), '<span class="tag">this month</span>', g.reserve); });
-    row('Spent so far', '<span class="tag">' + c.spentCount + ' transaction' + (c.spentCount === 1 ? '' : 's') + '</span>', c.spent);
+    row(esc(otherName(d)), '<span class="tag">' + c.spentCount + ' transaction' + (c.spentCount === 1 ? '' : 's') + '</span>', c.spent);
     rows.push('<tr class="total"><td></td><td>' + (c.isCurrent ? 'Left to spend' : 'Final balance') + '</td><td></td><td class="n' + (c.left < 0 ? ' neg' : '') + '">' + signed(c.left) + '</td></tr>');
     $('flowBody').innerHTML = rows.join('');
 
@@ -1492,6 +1501,7 @@
     setModeUI(mode);
     $('eAdjust').value = b.startAdjust || '';
     $('eFixed').value = b.startAmount || '';
+    $('eOther').value = b.otherName || '';
     $('eGoals').innerHTML = '';
     b.goals.forEach(function (g) { $('eGoals').appendChild(goalRow(g)); });
     $('editErr').textContent = '';
@@ -1504,7 +1514,7 @@
     ev.preventDefault();
     var old = (state.data && state.data.budget) || emptyBudget();
     var mode = document.querySelector('input[name=eMode]:checked').value;
-    var b = { startMode: mode, startAmount: Number($('eFixed').value) || 0, startAdjust: Number($('eAdjust').value) || 0, goals: [],
+    var b = { startMode: mode, startAmount: Number($('eFixed').value) || 0, startAdjust: Number($('eAdjust').value) || 0, otherName: $('eOther').value.trim(), goals: [],
       setAside: old.setAside, paid: old.paid, skipped: old.skipped, reserved: old.reserved, changed: old.changed, notPaid: old.notPaid };
     var problem = '';
     var renamed = {};
@@ -1529,6 +1539,7 @@
     b.contributions = old.contributions.filter(function (c) { return renamed[c.goal]; }).map(function (c) {
       return { goal: renamed[c.goal], amount: c.amount, date: c.date };
     });
+    b.renames = Object.keys(renamed).filter(function (k) { return renamed[k] !== k; }).map(function (k) { return { from: k, to: renamed[k] }; });
     $('editSave').disabled = true;
     $('editErr').textContent = '';
     saveBudgetToServer(b).then(function () {
@@ -1553,6 +1564,7 @@
     $('billEvery').value = s && s.start ? s.every : 1;
     $('billStart').value = s ? s.start || '' : state.data.today;
     $('billRemove').classList.toggle('hidden', !s);
+    $('billNameHint').classList.toggle('hidden', !s);
     $('billErr').textContent = '';
     $('billFuture').checked = true;
     $('billFutureWrap').classList.toggle('hidden', !s || thisMonth === undefined || s.every === 0);
@@ -1605,6 +1617,14 @@
       b[k] = (b[k] || []).filter(function (r) { return next || norm(r.name) !== norm(old.name); });
       b[k].forEach(function (r) { if (norm(r.name) === norm(old.name)) r.name = next.name; });
     });
+    if (old && next && next.name !== old.name) {
+      b.renames = [{ from: old.name, to: next.name }]; // the server renames payments with exactly the old name
+      // shortcut: looser matches ("Claude Pro" for "Claude") stay linked in the month on screen only, widen if older months matter
+      var x = state.budgetCalc.setAside.filter(function (s) { return s.bill === old; })[0];
+      (x ? x.auto : []).forEach(function (t) {
+        if (norm(t.reason) !== norm(old.name) && !sameThing(t.reason, next.name)) b.paid.push({ name: next.name, amount: t.amount, date: t.day, tx: String(t.t) });
+      });
+    }
     billBusy(true);
     $('billErr').textContent = '';
     saveBudgetToServer(b).then(function () { $('billDlg').close(); load(state.key, state.month); })

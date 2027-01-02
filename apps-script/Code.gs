@@ -517,6 +517,7 @@ function setReason(key, row, t, amount, reason) {
  * edit it in the sheet:
  *   Setting       | Starting amount | 10000 |       |            |            | income / fixed
  *   Setting       | Income adjustment | 500 |      |            |            |
+ *   Setting       | Other spending name |   |       |            |            | Everyday   (what the chart calls spending that isn't a bill)
  *   Set aside     | Claude          | 2399  |       |            |            | every month
  *   Set aside     | Domain name     | 900   |       |            | 2027-03-05 | every 12 months   (Date = first due date)
  *   Goal          | New phone       | 30000 | 5000  | 2027-06-30 |            |
@@ -538,7 +539,7 @@ function repeatMonths_(v) {
 }
 
 function readBudget_() {
-  const budget = { startAmount: 0, startMode: 'income', startAdjust: 0, setAside: [], goals: [], contributions: [], paid: [], reserved: [], skipped: [], changed: [], notPaid: [] };
+  const budget = { startAmount: 0, startMode: 'income', startAdjust: 0, setAside: [], goals: [], contributions: [], paid: [], reserved: [], skipped: [], changed: [], notPaid: [], otherName: '' };
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BUDGET_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return budget;
   const num = function (v) { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
@@ -559,6 +560,8 @@ function readBudget_() {
     } else if (type === 'Setting' && name === 'Income adjustment') {
       const adj = Number(r[2]);
       budget.startAdjust = isFinite(adj) ? Math.round(adj * 100) / 100 : 0;
+    } else if (type === 'Setting' && name === 'Other spending name') {
+      budget.otherName = String(r[6] || '').replace(/^'/, '').trim().slice(0, 16);
     } else if (type === 'Set aside') {
       const start = day(r[5]);
       budget.setAside.push({ name: name, amount: num(r[2]), start: start, every: start ? repeatMonths_(r[6]) : 1 });
@@ -590,6 +593,22 @@ function readBudget_() {
   return budget;
 }
 
+/** A bill or goal got a new name: give payments whose reason is exactly the old name (ignoring capitals and punctuation) the new one. */
+function renameReasons_(renames, notPaid) {
+  const plain = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+  const to = {};
+  renames.forEach(function (r) { if (r && plain(r.from) && String(r.to || '').trim()) to['$' + plain(r.from)] = String(r.to).replace(/\s+/g, ' ').trim().slice(0, 60); });
+  const sheet = getDataSheet_();
+  if (!Object.keys(to).length || sheet.getLastRow() < 2) return;
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length).getValues().forEach(function (r, i) {
+    const next = to['$' + plain(r[4])];
+    if (r[1] !== 'Debit' || !next || next === r[4]) return;
+    const t = Object.prototype.toString.call(r[0]) === '[object Date]' ? String(r[0].getTime()) : '';
+    if (notPaid.some(function (p) { return p && p.tx === t && p.name === next; })) return; // you said it isn't this bill
+    sheet.getRange(i + 2, 5).setValue(safeText_(next));
+  });
+}
+
 /** Replaces the whole budget with what the dashboard sends. */
 function saveBudget(key, b) {
   if (roleForKey_(key) !== 'owner') return { ok: false, error: 'Wrong key' };
@@ -604,6 +623,7 @@ function saveBudget(key, b) {
   const rows = [
     ['Setting', 'Starting amount', num(b.startAmount), '', '', '', b.startMode === 'fixed' ? 'fixed' : 'income'],
     ['Setting', 'Income adjustment', isFinite(adjust) ? Math.round(adjust * 100) / 100 : 0, '', '', '', 'added to income received'],
+    ['Setting', 'Other spending name', '', '', '', '', safeText_(name(b.otherName).slice(0, 16))],
   ];
   list(b.setAside, 60).forEach(function (s) {
     if (!name(s && s.name)) return;
@@ -658,6 +678,7 @@ function saveBudget(key, b) {
     sheet.getRange(2, 5, Math.max(rows.length, 1), 3).setNumberFormat('@'); // dates and ids as plain text
     sheet.getRange(2, 1, rows.length, BUDGET_HEADERS.length).setValues(rows);
     sheet.getRange(2, 3, rows.length, 2).setNumberFormat(MONEY_FORMAT);
+    renameReasons_(list(b.renames, 100), list(b.notPaid, 3000));
   } finally {
     lock.releaseLock();
   }

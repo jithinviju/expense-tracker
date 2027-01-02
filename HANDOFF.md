@@ -42,7 +42,7 @@ Bank SMS on an Android phone are sent by **MacroDroid** to a **Google Apps Scrip
 
 ## Current state (1 January 2027)
 
-- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v30`). Nothing is waiting to be deployed. All tests pass.
+- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v31`). Nothing is waiting to be deployed. All tests pass.
 - **Real data starts in January 2027.**
 - **Not yet confirmed on the real tracker:** `PRIVATE_REASONS` hiding (no payment has used a private word yet), **Restore**, and what the family key receives (needs that key; don't ask for it). All three pass tests on a fake sheet.
 
@@ -89,6 +89,7 @@ MacroDroid notes: on the owner's version, magic text is `{sms_message}` and `{lv
 - Cash counts as spent when withdrawn, so cash purchases are not added by hand.
 - Credit card bill payments are ignored, because each card purchase is already logged from its own SMS.
 - Advance notices are ignored, including ones that add "Ignore if already paid"; the later "debited" SMS is the one that counts.
+- **Change it once, see it everywhere.** Repeated information has one source. Renaming a bill or goal also renames past payments with exactly that reason (ignoring capitals and punctuation), so they stay linked.
 - Bill and goal names are matched to reasons ignoring case and punctuation. Duplicate names give a warning.
 - Each month starts fresh: unpaid bills never carry over, and a bill can be skipped for one month.
 - A bill that isn't monthly counts in full in the month it's due, and isn't spread over the months before.
@@ -132,7 +133,7 @@ How the dashboard should look and feel. **The owner likes the current design, so
 
 ## Dashboard features
 
-- **Overview:** income, expenses, **left after bills and goals**, a money-flow (Sankey) chart, where money went and came from, a 6-month chart, and transactions.
+- **Overview:** income, expenses, **left after bills and goals**, a money-flow (Sankey) chart (spending that isn't a bill or goal is called "Everyday"; the owner can rename it in **Edit budget → Other spending**, and the Budget tab uses the same name), where money went and came from, a 6-month chart, and transactions.
   - For the current month the balance equals the Budget tab's "Left to spend" when the budget starts from income with no adjustment. For past months, unpaid bills are not taken off, and only goal money actually added is.
   - **+ Add** for payments without an SMS. Tap a transaction to add a missing reason, set a family label, or delete it. **Recently deleted** has Restore.
 - **Budget** (owner only):
@@ -172,6 +173,15 @@ Keep the dashboard working with the previous backend too, because the site updat
 - `local-only/tests/dashboard_check.js <index.html> <output folder>` checks the balance and chart maths, and writes sample pages to open or screenshot in headless Edge. `index.html` uses `window.MOCK_API` instead of the real server when it is set.
 - Check both light and dark mode, and phone width (about 390px).
 - **Testing the live backend:** a `check` with an ordinary payment SMS **writes a row**, so don't use one. Safe calls: `dashboard` (it only clears expired Deleted rows), a `check` with an advance notice, and any action with a wrong key. A new action replies "Wrong key" when deployed and "Unauthorized" when it isn't. An SMS text with no amount in it is never saved, so it can safely test the ignore rules.
+
+## Linking from another dashboard
+
+The owner plans an overall dashboard in a separate repository. This project needs no change for it.
+
+- **Simplest:** link to https://jithinviju.github.io/expense-tracker/, which opens signed in on a device that remembers the key.
+- **To show figures:** POST `{"action":"dashboard","key":"…","month":"yyyy-MM"}` as `text/plain` to `API_URL` (in `index.html`). The reply has `income`, `expenses`, `net`, `year`, `transactions` and `budget`. "Left to spend" is not in the reply: `computeBudget()` in `index.html` works it out, so reuse that function instead of writing the sum again.
+- **Never put a key in that repository.** Ask for it on the page. There is no read-only owner key: `SECRET_KEY` and `DASHBOARD_KEY` can both change data.
+- All sites under `jithinviju.github.io` share browser storage. A dashboard there can read the saved key (`expenseTrackerKey`), so the owner needn't type it again, but so can any other page published there. Don't load outside scripts on any of them.
 
 ## Ideas not done yet
 
