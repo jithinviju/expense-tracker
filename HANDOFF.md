@@ -174,7 +174,7 @@ How the dashboard should look and feel. **The owner chose this look on 2 Jan 202
 | `SECRET_KEY` | The phone. Also the owner's dashboard login, but only while `DASHBOARD_KEY` is not set |
 | `DASHBOARD_KEY` | Recommended: a separate owner login. Once set, the phone's key can only add payments, not read or delete |
 | `FAMILY_KEY` | Family dashboard login (transactions only) |
-| `READ_KEY` | Optional: lets another app (the owner's dashboard or AI, Justin) see everything the owner sees except recently deleted (the owner's wish), but never change anything. Signing in to the tracker with it shows the full app, marked "view only", without edit buttons. Delete it to switch that access off. Must differ from the other keys |
+| `READ_KEY` | Optional: lets the owner's dashboard, and Justin through it, see everything the owner sees except recently deleted (the owner's wish), but never change anything. Signing in to the tracker with it shows the full app, marked "view only", without edit buttons. Delete it to switch that access off. Must differ from the other keys |
 | `PRIVATE_REASONS` | Optional, comma-separated words. Matching reasons show as "Personal" in the family view |
 
 ## Security
@@ -207,11 +207,13 @@ Keep the dashboard working with the previous backend too, because the site updat
 
 ## Linking from another dashboard
 
-The owner is building a dashboard (`Documents\Dashboard`) and an AI called Justin (`Documents\Justin`). Give each only `READ_KEY`, never the owner's key.
+The owner is building a dashboard (`Documents\Dashboard`) and an AI called Justin (`Documents\Justin`). **They share one key, `READ_KEY`** (owner's decision). Only the dashboard calls this tracker; Justin sends the same key to the dashboard and gets expenses from there. Switches in the dashboard turn Justin's access off. Never give either one the owner's key.
+
+**The dashboard reuses this page's sums.** It reads these functions by name from the live `index.html`: `sum`, `norm`, `sameThing`, `monthsBetween`, `daysInclusive`, `emptyBudget`, `isDue`, `dueDate`, `weekOf`, `computeBudget`. Renaming or re-indenting one, or making one call a new function, breaks its Money card until the dashboard is updated too.
 
 - **Simplest:** link to https://jithinviju.github.io/expense-tracker/, which opens signed in on a device that remembers the key.
 - **To show figures:** POST `{"action":"dashboard","key":"…","month":"yyyy-MM"}` as `text/plain` to `API_URL` (in `index.html`). The reply has `income`, `expenses`, `net`, `year`, `transactions` and `budget`. "Left to spend" is not in the reply: `computeBudget()` in `index.html` works it out, so reuse that function instead of writing the sum again.
-- **Never put a key in that repository.** Keep `READ_KEY` on the server side of each project (for the dashboard, its own Script Properties), never in a web page. The reply has `role: "reader"`, and every action that changes data answers "Wrong key". It includes real reasons, even ones the family view hides.
+- **Never put a key in that repository.** Keep `READ_KEY` in the dashboard's Script Properties and on Justin's server side, never in a web page. The reply has `role: "reader"`, and every action that changes data answers "Wrong key". It includes real reasons, even ones the family view hides.
 - All sites under `jithinviju.github.io` share browser storage. Any page there can read the tracker's saved key (`expenseTrackerKey`), which can change data, so other projects must not use it. Don't load outside scripts on any of them.
 
 ## Ideas not done yet
