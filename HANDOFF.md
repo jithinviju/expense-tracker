@@ -43,7 +43,7 @@ Bank SMS on an Android phone are sent by **MacroDroid** to a **Google Apps Scrip
 ## Current state (2 January 2027)
 
 - **Site:** app cache `expense-tracker-v35`. The page's script is now locked by a hash (see Security), and an update no longer deletes other apps' offline copies.
-- **Backend, waiting for the owner to deploy:** a safer `saveBudget()`. It no longer clears the Budget tab before writing, and it refuses an incomplete budget. The site works with the old and the new backend. All tests pass.
+- **Backend:** the owner says the latest `Code.gs` is deployed, including the safer `saveBudget()`, and confirmed that saving a bill works on the real sheet. Nothing is known to be waiting to be deployed. All tests pass.
 - **Real data starts in January 2027.**
 - **Not yet confirmed on the real tracker:** `PRIVATE_REASONS` hiding (no payment has used a private word yet), **Restore**, and what the family key receives (needs that key; don't ask for it). All three pass tests on a fake sheet.
 
