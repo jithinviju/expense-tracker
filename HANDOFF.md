@@ -42,7 +42,8 @@ Bank SMS on an Android phone are sent by **MacroDroid** to a **Google Apps Scrip
 
 ## Current state (2 January 2027)
 
-- **Everything is live:** the deployed backend matches `apps-script/Code.gs`, and the site matches `index.html` (app cache `expense-tracker-v33`). Nothing is waiting to be deployed. All tests pass.
+- **Waiting for the owner:** paste and deploy the backend version that adds `READ_KEY`, then set that Script Property. Until then, nothing else changes. All tests pass.
+- **The site is live** and matches `index.html` (app cache `expense-tracker-v33`).
 - **Real data starts in January 2027.**
 - **Not yet confirmed on the real tracker:** `PRIVATE_REASONS` hiding (no payment has used a private word yet), **Restore**, and what the family key receives (needs that key; don't ask for it). All three pass tests on a fake sheet.
 
@@ -174,12 +175,13 @@ How the dashboard should look and feel. **The owner chose this look on 2 Jan 202
 | `SECRET_KEY` | The phone. Also the owner's dashboard login, but only while `DASHBOARD_KEY` is not set |
 | `DASHBOARD_KEY` | Recommended: a separate owner login. Once set, the phone's key can only add payments, not read or delete |
 | `FAMILY_KEY` | Family dashboard login (transactions only) |
+| `READ_KEY` | Optional: lets another app (the owner's dashboard or AI, Justin) read transactions and the budget, but never change anything or see recently deleted. Delete it to switch that access off. Must differ from the other keys |
 | `PRIVATE_REASONS` | Optional, comma-separated words. Matching reasons show as "Personal" in the family view |
 
 ## Security
 
 - The backend address is public, so **the keys are the only lock**. Use long random ones (20+ characters), all different. Changing a Script Property works at once, with no deployment.
-- Each key gets only what it needs: the phone adds, the family view reads amount, reason and day, and the owner does everything.
+- Each key gets only what it needs: the phone adds, the family view reads amount, reason and day, `READ_KEY` reads everything except recently deleted, and the owner does everything.
 - Text from an SMS is untrusted. Use `esc()` for anything put into the page, and `safeText_()` for anything written to the sheet (it stops formulas).
 - The Content-Security-Policy at the top of `index.html` lets the page contact only itself and Google Apps Script. A new outside service must be added there, or it is blocked.
 - **Accepted limits:** anyone can text the phone a fake "debited" SMS and it is logged (delete it in the app). Someone could flood the public address and slow the backend down. A device that remembers the key opens without asking.
@@ -206,12 +208,12 @@ Keep the dashboard working with the previous backend too, because the site updat
 
 ## Linking from another dashboard
 
-The owner plans an overall dashboard in a separate repository. This project needs no change for it.
+The owner is building a dashboard (`Documents\Dashboard`) and an AI called Justin (`Documents\Justin`). Give each only `READ_KEY`, never the owner's key.
 
 - **Simplest:** link to https://jithinviju.github.io/expense-tracker/, which opens signed in on a device that remembers the key.
 - **To show figures:** POST `{"action":"dashboard","key":"…","month":"yyyy-MM"}` as `text/plain` to `API_URL` (in `index.html`). The reply has `income`, `expenses`, `net`, `year`, `transactions` and `budget`. "Left to spend" is not in the reply: `computeBudget()` in `index.html` works it out, so reuse that function instead of writing the sum again.
-- **Never put a key in that repository.** Ask for it on the page. There is no read-only owner key: the owner's dashboard key can change data too.
-- All sites under `jithinviju.github.io` share browser storage. A dashboard there can read the saved key (`expenseTrackerKey`), so the owner needn't type it again, but so can any other page published there. Don't load outside scripts on any of them.
+- **Never put a key in that repository.** Ask for `READ_KEY` on the page. The reply has `role: "reader"`, and every action that changes data answers "Wrong key". It includes real reasons, even ones the family view hides.
+- All sites under `jithinviju.github.io` share browser storage. Any page there can read the tracker's saved key (`expenseTrackerKey`), which can change data, so other projects must not use it. Don't load outside scripts on any of them.
 
 ## Ideas not done yet
 

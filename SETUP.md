@@ -209,6 +209,9 @@ Paying off a credit card bill is **ignored** (no pop-up, nothing logged). Each p
 - **Left to spend** = starting amount − set aside − this month's goal money − everything else you spent. **Per day** = left to spend ÷ days left in the month, including today.
 - Everything is stored in the sheet's **Budget** tab. You can read it there, but edit it from the app.
 
+### Read-only key (for your other apps)
+Add a Script Property `READ_KEY` with a new, long password, different from all your other keys. An app using it can see your transactions and budget but can't change anything. Delete the property to switch it off.
+
 ### Family view
 1. In **Apps Script → Project Settings → Script Properties**, add `FAMILY_KEY` with a password for your family. It must be different from your key.
 2. They open the same link, `https://jithinviju.github.io/expense-tracker/`, enter **that** key, and install it the same way.

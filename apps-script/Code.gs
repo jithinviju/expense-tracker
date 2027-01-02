@@ -151,6 +151,7 @@ function doPost(e) {
  * Called by the dashboard web app (POST {action:'dashboard', key, month}). The page holds no data:
  * everything comes from here, and only with the right key.
  *  - Your key (DASHBOARD_KEY, or SECRET_KEY if that isn't set): everything, plus the budget.
+ *  - The read-only key (READ_KEY), for other apps: the same, without recently deleted. It can't change anything.
  *  - The family key (FAMILY_KEY): only the amount, reason and day of each transaction. A family
  *    label replaces the real reason. This happens here, on the server, so nothing else
  *    (merchant, time, totals) ever reaches the family's phone.
@@ -273,7 +274,7 @@ function getDashboardData(key, month) {
     daysInMonth: new Date(sy, sm, 0).getDate(),
     role: role,
     budget: readBudget_(),
-    deleted: recentlyDeleted_(ss, tz),
+    deleted: role === 'owner' ? recentlyDeleted_(ss, tz) : [], // reading this also clears expired rows
   };
 }
 
@@ -293,7 +294,7 @@ function plainWords_(s) {
   return ' ' + String(s || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim() + ' ';
 }
 
-/** 'owner' for your key, 'family' for FAMILY_KEY, otherwise null. */
+/** 'owner' for your key, 'family' for FAMILY_KEY, 'reader' for READ_KEY, otherwise null. Only 'owner' may change anything. */
 function roleForKey_(key) {
   const props = PropertiesService.getScriptProperties();
   const k = String(key || '');
@@ -301,6 +302,8 @@ function roleForKey_(key) {
   if (owner && owner !== 'CHANGE_ME_TO_A_LONG_RANDOM_STRING' && safeEquals_(k, owner)) return 'owner';
   const fam = props.getProperty('FAMILY_KEY');
   if (fam && safeEquals_(k, fam)) return 'family';
+  const reader = props.getProperty('READ_KEY');
+  if (reader && safeEquals_(k, reader) && !safeEquals_(k, getSecret_())) return 'reader'; // the phone's key can add payments, so it can't be read-only
   Utilities.sleep(800); // slows down guessing
   return null;
 }
