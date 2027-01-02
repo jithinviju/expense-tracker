@@ -285,6 +285,8 @@
 
   /* Family view: transactions only, plus labels and preview */
   #viewOverview.tx-only > :not(#txCard) { display: none; }
+  /* Read-only key: everything is visible, nothing can be edited */
+  .readonly #content :is(.pill, .bill-actions, .goal-actions) { display: none; }
   .tx.tappable { cursor: pointer; }
   .tx.tappable:active { background: var(--chip); }
   .tx-tag { display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--goal) 16%, transparent); color: var(--ink); }
@@ -852,7 +854,7 @@
     var d = viewData();
     $('loading').classList.add('hidden');
     $('content').classList.remove('hidden');
-    $('subtitle').textContent = d.count + (d.count === 1 ? ' transaction' : ' transactions');
+    $('subtitle').textContent = d.count + (d.count === 1 ? ' transaction' : ' transactions') + (d.role === 'reader' ? ' · view only' : '');
 
     // Month selector
     var sel = $('monthSel');
@@ -863,7 +865,8 @@
     $('prevBtn').disabled = idx >= d.months.length - 1;
     $('nextBtn').disabled = idx <= 0;
 
-    var owner = d.role === 'owner';
+    var owner = d.role === 'owner' || d.role === 'reader'; // a read-only key sees everything; the server refuses its changes
+    $('app').classList.toggle('readonly', d.role === 'reader');
     if (owner) renderSummary(d);
     $('views').classList.toggle('hidden', !owner);
     $('previewBanner').classList.toggle('hidden', !state.preview);
@@ -1134,7 +1137,7 @@
   // ---------- transactions ----------
   function renderTx() {
     var d = viewData();
-    var canLabel = d.role === 'owner';
+    var full = d.role !== 'family', canLabel = d.role === 'owner';
     var rows = d.transactions.filter(function (t) { return state.filter === 'all' || t.type === state.filter; });
     $('txSub').textContent = d.count > d.transactions.length ? 'Showing the latest ' + d.transactions.length + ' of ' + d.count : '';
     if (!rows.length) {
@@ -1145,14 +1148,14 @@
     $('txList').innerHTML = rows.slice(0, state.shown).map(function (t) {
       var credit = t.type === 'Credit';
       var title = t.reason;
-      var meta = canLabel ? [t.merchant, t.date].filter(Boolean).join(' · ') : t.date.split(',')[0]; // family: the day only
+      var meta = full ? [t.merchant, t.date].filter(Boolean).join(' · ') : t.date.split(',')[0]; // family: the day only
       var initial = (title || '?').trim().charAt(0).toUpperCase();
       return '<div class="tx' + (canLabel ? ' tappable' : '') + '">' +
         '<div class="tx-icon" style="color:' + (credit ? 'var(--income)' : 'var(--expense)') + '">' + esc(initial) + '</div>' +
         '<div class="tx-main"><div class="tx-title">' + esc(title) + '</div><div class="tx-meta">' + esc(meta) + '</div>' +
         (canLabel && t.needsReason ? '<div class="tx-tag">✎ Tap to add a reason</div>' : '') +
-        (canLabel && t.familyLabel ? '<div class="tx-tag">🔒 Family sees: ' + esc(t.familyLabel) + '</div>' : '') +
-        (canLabel && t.manual ? '<div class="tx-tag manual">✎ Added by you</div>' : '') + '</div>' +
+        (full && t.familyLabel ? '<div class="tx-tag">🔒 Family sees: ' + esc(t.familyLabel) + '</div>' : '') +
+        (full && t.manual ? '<div class="tx-tag manual">✎ Added by you</div>' : '') + '</div>' +
         '<div class="tx-amt' + (credit ? ' credit' : '') + '">' + (credit ? '+' : '−') + money(t.amount) + '</div>' +
         '</div>';
     }).join('');
@@ -2051,7 +2054,7 @@
   var resizeTimer;
   window.addEventListener('resize', function () {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(function () { if (state.data && state.data.role === 'owner') { drawSankey(); drawTrend(); } }, 150);
+    resizeTimer = setTimeout(function () { if (state.data && state.data.role !== 'family') { drawSankey(); drawTrend(); } }, 150);
   });
 
   // ---------- installable app (offline shell) ----------
